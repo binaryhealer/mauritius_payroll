@@ -10,15 +10,12 @@
   "status",
   "effective_from",
   "effective_to",
-
   "source_section",
   "source_reference",
   "source_url",
   "notes",
-
   "paye_section",
   "paye_periods",
-
   "csg_section",
   "csg_threshold",
   "csg_column_break",
@@ -26,7 +23,6 @@
   "csg_employee_upper_rate",
   "csg_employer_lower_rate",
   "csg_employer_upper_rate",
-
   "nsf_section",
   "nsf_minimum_base",
   "nsf_maximum_base",
@@ -35,28 +31,22 @@
   "nsf_employer_rate",
   "nsf_minimum_age",
   "nsf_retirement_age",
-
   "prgf_section",
   "prgf_rate",
   "prgf_monthly_basic_ceiling",
   "prgf_minimum_age",
-
   "hrdc_section",
   "hrdc_rate",
   "hrdc_minimum_age",
   "hrdc_final_retirement_age",
-
   "fsc_section",
   "fsc_rate",
   "fsc_thresholds",
-
   "eoy_section",
   "eoy_workers_rights_basic_threshold",
-
   "transport_section",
   "transport_private_car_basic_percent",
   "transport_private_car_max_exemption",
-
   "overtime_section",
   "overtime_general_hourly_divisor",
   "overtime_garde_malade_hourly_divisor",
@@ -97,7 +87,6 @@
    "label": "Effective To",
    "reqd": 1
   },
-
   {
    "fieldname": "source_section",
    "fieldtype": "Section Break",
@@ -119,7 +108,6 @@
    "fieldtype": "Small Text",
    "label": "Notes"
   },
-
   {
    "fieldname": "paye_section",
    "fieldtype": "Section Break",
@@ -133,7 +121,6 @@
    "label": "PAYE Periods",
    "reqd": 1
   },
-
   {
    "fieldname": "csg_section",
    "fieldtype": "Section Break",
@@ -178,7 +165,6 @@
    "label": "Employer Rate - Above Threshold",
    "reqd": 1
   },
-
   {
    "fieldname": "nsf_section",
    "fieldtype": "Section Break",
@@ -230,7 +216,6 @@
    "label": "Retirement Age",
    "reqd": 1
   },
-
   {
    "fieldname": "prgf_section",
    "fieldtype": "Section Break",
@@ -257,7 +242,6 @@
    "label": "Minimum Age",
    "reqd": 1
   },
-
   {
    "fieldname": "hrdc_section",
    "fieldtype": "Section Break",
@@ -284,7 +268,6 @@
    "label": "Final Retirement Age",
    "reqd": 1
   },
-
   {
    "fieldname": "fsc_section",
    "fieldtype": "Section Break",
@@ -303,7 +286,6 @@
    "label": "Cumulative FSC Thresholds",
    "options": "Mauritius FSC Threshold"
   },
-
   {
    "fieldname": "eoy_section",
    "fieldtype": "Section Break",
@@ -317,7 +299,6 @@
    "label": "Workers Rights Act Basic Salary Threshold",
    "reqd": 1
   },
-
   {
    "fieldname": "transport_section",
    "fieldtype": "Section Break",
@@ -337,7 +318,6 @@
    "label": "Private Car Exemption - Maximum",
    "reqd": 1
   },
-
   {
    "fieldname": "overtime_section",
    "fieldtype": "Section Break",
@@ -380,6 +360,114 @@
    "fieldtype": "Float",
    "label": "Public Holiday Overtime Multiplier",
    "reqd": 1
+  },
+  {
+   "fieldname": "fringe_section",
+   "fieldtype": "Section Break",
+   "label": "Fringe Benefits"
+  },
+  {
+   "fieldname": "fringe_car_cost_threshold_1",
+   "fieldtype": "Currency",
+   "label": "Car Cost Threshold 1"
+  },
+  {
+   "fieldname": "fringe_car_cost_threshold_2",
+   "fieldtype": "Currency",
+   "label": "Car Cost Threshold 2"
+  },
+  {
+   "fieldname": "fringe_car_cost_threshold_3",
+   "fieldtype": "Currency",
+   "label": "Car Cost Threshold 3"
+  },
+  {
+   "fieldname": "fringe_car_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fringe_car_up_to_1600cc_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Up to 1600cc"
+  },
+  {
+   "fieldname": "fringe_car_1601_to_2000cc_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - 1601 to 2000cc"
+  },
+  {
+   "fieldname": "fringe_car_above_2000cc_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Above 2000cc"
+  },
+  {
+   "fieldname": "fringe_car_electric_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Electric Car"
+  },
+  {
+   "fieldname": "fringe_car_over_3m_to_5m_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Over Rs 3m to Rs 5m"
+  },
+  {
+   "fieldname": "fringe_car_over_5m_to_8m_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Over Rs 5m to Rs 8m"
+  },
+  {
+   "fieldname": "fringe_car_over_8m_value",
+   "fieldtype": "Currency",
+   "label": "Car Benefit - Over Rs 8m"
+  },
+  {
+   "fieldname": "fringe_housing_section",
+   "fieldtype": "Section Break",
+   "label": "Housing & Accommodation Benefits"
+  },
+  {
+   "fieldname": "fringe_housing_owned_unfurnished_percent",
+   "fieldtype": "Percent",
+   "label": "Employer-Owned Housing - Unfurnished %"
+  },
+  {
+   "fieldname": "fringe_housing_owned_furnished_percent",
+   "fieldtype": "Percent",
+   "label": "Employer-Owned Housing - Furnished %"
+  },
+  {
+   "fieldname": "fringe_housing_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fringe_hotel_full_board_single_value",
+   "fieldtype": "Currency",
+   "label": "Hotel Full Board & Lodging - Single"
+  },
+  {
+   "fieldname": "fringe_hotel_full_board_married_value",
+   "fieldtype": "Currency",
+   "label": "Hotel Full Board & Lodging - Married"
+  },
+  {
+   "fieldname": "fringe_hotel_accommodation_management_value",
+   "fieldtype": "Currency",
+   "label": "Hotel Accommodation - Managing/Supervisory"
+  },
+  {
+   "fieldname": "fringe_hotel_accommodation_other_value",
+   "fieldtype": "Currency",
+   "label": "Hotel Accommodation - Other Staff"
+  },
+  {
+   "fieldname": "fringe_loan_section",
+   "fieldtype": "Section Break",
+   "label": "Loan Benefit"
+  },
+  {
+   "fieldname": "fringe_loan_repo_margin_percent",
+   "fieldtype": "Percent",
+   "label": "Loan Benefit - Margin Above Repo Rate %"
   }
  ],
  "index_web_pages_for_search": 1,
