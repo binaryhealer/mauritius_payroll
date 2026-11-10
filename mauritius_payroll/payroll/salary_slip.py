@@ -29,6 +29,10 @@ def apply_regional_deductions(salary_slip):
 
     start_date = getdate(salary_slip.start_date)
 
+    # Calculate Mauritius statutory overtime before contribution,
+    # FSC and PAYE bases are determined.
+    apply_mauritius_overtime(salary_slip)
+
     # Snapshot Mauritius transport allowance tax treatment before
     # cumulative FSC/PAYE calculations.
     apply_mauritius_transport_allowance(salary_slip)
@@ -660,6 +664,246 @@ def apply_mauritius_hrdc_levy(salary_slip):
         levy_amount,
         "employer_contributions",
     )
+
+
+def get_mauritius_overtime_assignment(salary_slip):
+    """
+    Return the latest submitted Salary Structure Assignment
+    effective for the Salary Slip, including overtime category.
+    """
+
+    assignments = frappe.get_all(
+        "Salary Structure Assignment",
+        filters={
+            "employee": salary_slip.employee,
+            "docstatus": 1,
+            "from_date": ["<=", salary_slip.end_date],
+        },
+        fields=[
+            "name",
+            "base",
+            "custom_mauritius_overtime_category",
+        ],
+        order_by="from_date desc",
+        limit=1,
+    )
+
+    if not assignments:
+        frappe.throw(
+            "A submitted Salary Structure Assignment is required "
+            "to calculate Mauritius overtime."
+        )
+
+    return assignments[0]
+
+
+def apply_mauritius_overtime(salary_slip):
+    """
+    Calculate Mauritius statutory overtime from hours entered
+    on the Salary Slip.
+
+    General full-time worker:
+        hourly rate = monthly basic / configured general divisor
+
+    Garde Malade:
+        hourly rate = monthly basic / configured garde malade divisor
+
+    The configured statutory multipliers are then applied to:
+    - weekday overtime;
+    - public holiday normal hours; and
+    - public holiday overtime hours.
+    """
+
+    weekday_hours = flt(
+        salary_slip.get(
+            "custom_mauritius_overtime_weekday_hours"
+        )
+        or 0
+    )
+    public_holiday_normal_hours = flt(
+        salary_slip.get(
+            "custom_mauritius_overtime_public_holiday_normal_hours"
+        )
+        or 0
+    )
+    public_holiday_overtime_hours = flt(
+        salary_slip.get(
+            "custom_mauritius_overtime_public_holiday_overtime_hours"
+        )
+        or 0
+    )
+
+    hours = [
+        weekday_hours,
+        public_holiday_normal_hours,
+        public_holiday_overtime_hours,
+    ]
+
+    if any(value < 0 for value in hours):
+        frappe.throw(
+            "Mauritius overtime hours cannot be negative."
+        )
+
+    total_hours = sum(hours)
+
+    # Reset all calculated snapshot fields first.
+    salary_slip.custom_mauritius_overtime_category = ""
+    salary_slip.custom_mauritius_overtime_divisor = 0
+    salary_slip.custom_mauritius_overtime_hourly_rate = 0
+    salary_slip.custom_mauritius_overtime_weekday_amount = 0
+    salary_slip.custom_mauritius_overtime_public_holiday_normal_amount = 0
+    salary_slip.custom_mauritius_overtime_public_holiday_overtime_amount = 0
+    salary_slip.custom_mauritius_overtime_total = 0
+
+    if total_hours <= 0:
+        add_mauritius_csg_component(
+            salary_slip,
+            "Overtime",
+            0,
+            "earnings",
+        )
+
+        return {
+            "category": "",
+            "divisor": 0,
+            "hourly_rate": 0,
+            "weekday_amount": 0,
+            "public_holiday_normal_amount": 0,
+            "public_holiday_overtime_amount": 0,
+            "total": 0,
+        }
+
+    assignment = get_mauritius_overtime_assignment(
+        salary_slip
+    )
+
+    monthly_basic = flt(assignment.base)
+
+    if monthly_basic <= 0:
+        frappe.throw(
+            "Monthly Basic Salary must be greater than zero "
+            "to calculate Mauritius overtime."
+        )
+
+    category = (
+        assignment.custom_mauritius_overtime_category
+        or "General"
+    ).strip()
+
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
+    )
+
+    if category == "General":
+        divisor = flt(
+            rules.overtime_general_hourly_divisor
+        )
+    elif category == "Garde Malade":
+        divisor = flt(
+            rules.overtime_garde_malade_hourly_divisor
+        )
+    else:
+        frappe.throw(
+            f"Unsupported Mauritius Overtime Category: {category}"
+        )
+
+    if divisor <= 0:
+        frappe.throw(
+            "Mauritius overtime hourly divisor must be "
+            "greater than zero."
+        )
+
+    weekday_multiplier = flt(
+        rules.overtime_weekday_multiplier
+    )
+    public_holiday_normal_multiplier = flt(
+        rules.overtime_public_holiday_normal_multiplier
+    )
+    public_holiday_overtime_multiplier = flt(
+        rules.overtime_public_holiday_overtime_multiplier
+    )
+
+    hourly_rate = monthly_basic / divisor
+
+    precision = (
+        frappe.get_precision(
+            "Salary Detail",
+            "amount",
+        )
+        or 2
+    )
+
+    weekday_amount = flt(
+        weekday_hours
+        * hourly_rate
+        * weekday_multiplier,
+        precision,
+    )
+
+    public_holiday_normal_amount = flt(
+        public_holiday_normal_hours
+        * hourly_rate
+        * public_holiday_normal_multiplier,
+        precision,
+    )
+
+    public_holiday_overtime_amount = flt(
+        public_holiday_overtime_hours
+        * hourly_rate
+        * public_holiday_overtime_multiplier,
+        precision,
+    )
+
+    overtime_total = flt(
+        weekday_amount
+        + public_holiday_normal_amount
+        + public_holiday_overtime_amount,
+        precision,
+    )
+
+    salary_slip.custom_mauritius_overtime_category = (
+        category
+    )
+    salary_slip.custom_mauritius_overtime_divisor = (
+        divisor
+    )
+    salary_slip.custom_mauritius_overtime_hourly_rate = (
+        hourly_rate
+    )
+    salary_slip.custom_mauritius_overtime_weekday_amount = (
+        weekday_amount
+    )
+    salary_slip.custom_mauritius_overtime_public_holiday_normal_amount = (
+        public_holiday_normal_amount
+    )
+    salary_slip.custom_mauritius_overtime_public_holiday_overtime_amount = (
+        public_holiday_overtime_amount
+    )
+    salary_slip.custom_mauritius_overtime_total = (
+        overtime_total
+    )
+
+    # Update/create the single statutory Overtime earning.
+    add_mauritius_csg_component(
+        salary_slip,
+        "Overtime",
+        overtime_total,
+        "earnings",
+    )
+
+    return {
+        "category": category,
+        "divisor": divisor,
+        "hourly_rate": hourly_rate,
+        "weekday_amount": weekday_amount,
+        "public_holiday_normal_amount": (
+            public_holiday_normal_amount
+        ),
+        "public_holiday_overtime_amount": (
+            public_holiday_overtime_amount
+        ),
+        "total": overtime_total,
+    }
 
 
 def get_mauritius_transport_allowance_total(salary_slip):
