@@ -71,3 +71,67 @@ def get_mauritius_fsc_threshold(value, period_number):
             "Mauritius Statutory Rule Set {1}."
         ).format(period_number, rule_set.name)
     )
+
+def get_mauritius_reference_rate(rule_set, value, throw=True):
+    """
+    Return the latest Bank of Mauritius reference rate
+    effective on or before the supplied date.
+
+    The returned object includes the rate and its audit source.
+    """
+
+    from frappe.utils import flt, getdate
+
+    if isinstance(rule_set, str):
+        rule_set = frappe.get_doc(
+            "Mauritius Statutory Rule Set",
+            rule_set,
+        )
+
+    target_date = getdate(value)
+
+    applicable = []
+
+    for row in (
+        rule_set.get("fringe_loan_reference_rates") or []
+    ):
+        if not row.effective_from:
+            continue
+
+        effective_from = getdate(row.effective_from)
+
+        if effective_from <= target_date:
+            applicable.append(
+                (
+                    effective_from,
+                    row,
+                )
+            )
+
+    if not applicable:
+        if throw:
+            frappe.throw(
+                "No Mauritius loan reference rate is "
+                f"configured for {target_date}."
+            )
+
+        return None
+
+    effective_from, row = max(
+        applicable,
+        key=lambda item: item[0],
+    )
+
+    return frappe._dict(
+        {
+            "effective_from": effective_from,
+            "reference_rate_percent": flt(
+                row.reference_rate_percent
+            ),
+            "source_reference": (
+                row.source_reference or ""
+            ),
+            "source_url": row.source_url or "",
+        }
+    )
+

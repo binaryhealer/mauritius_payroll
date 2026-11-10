@@ -1,0 +1,51 @@
+{
+ "actions": [],
+ "creation": "2026-11-10 11:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "effective_from",
+  "reference_rate_percent",
+  "source_reference",
+  "source_url"
+ ],
+ "fields": [
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "reference_rate_percent",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "BOM Key / Repo Rate",
+   "precision": "4",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_reference",
+   "fieldtype": "Data",
+   "label": "Source Reference"
+  },
+  {
+   "fieldname": "source_url",
+   "fieldtype": "Data",
+   "label": "Source URL"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-10 11:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mauritius Payroll",
+ "name": "Mauritius Reference Rate",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "effective_from",
+ "sort_order": "ASC",
+ "states": []
+}

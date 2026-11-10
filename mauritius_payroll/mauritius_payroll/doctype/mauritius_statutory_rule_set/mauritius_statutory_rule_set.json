@@ -53,7 +53,31 @@
   "overtime_column_break",
   "overtime_weekday_multiplier",
   "overtime_public_holiday_normal_multiplier",
-  "overtime_public_holiday_overtime_multiplier"
+  "overtime_public_holiday_overtime_multiplier",
+  "fringe_section",
+  "fringe_car_cost_threshold_1",
+  "fringe_car_cost_threshold_2",
+  "fringe_car_cost_threshold_3",
+  "fringe_car_column_break",
+  "fringe_car_up_to_1600cc_value",
+  "fringe_car_1601_to_2000cc_value",
+  "fringe_car_above_2000cc_value",
+  "fringe_car_electric_value",
+  "fringe_car_over_3m_to_5m_value",
+  "fringe_car_over_5m_to_8m_value",
+  "fringe_car_over_8m_value",
+  "fringe_housing_section",
+  "fringe_housing_owned_unfurnished_percent",
+  "fringe_housing_owned_furnished_percent",
+  "fringe_housing_column_break",
+  "fringe_hotel_full_board_single_value",
+  "fringe_hotel_full_board_married_value",
+  "fringe_hotel_accommodation_management_value",
+  "fringe_hotel_accommodation_other_value",
+  "fringe_loan_section",
+  "fringe_loan_repo_margin_percent",
+  "fringe_loan_reference_rate_section",
+  "fringe_loan_reference_rates"
  ],
  "fields": [
   {
@@ -468,6 +492,17 @@
    "fieldname": "fringe_loan_repo_margin_percent",
    "fieldtype": "Percent",
    "label": "Loan Benefit - Margin Above Repo Rate %"
+  },
+  {
+   "fieldname": "fringe_loan_reference_rate_section",
+   "fieldtype": "Section Break",
+   "label": "Loan Reference Rate History"
+  },
+  {
+   "fieldname": "fringe_loan_reference_rates",
+   "fieldtype": "Table",
+   "label": "BOM Key / Repo Rates",
+   "options": "Mauritius Reference Rate"
   }
  ],
  "index_web_pages_for_search": 1,
