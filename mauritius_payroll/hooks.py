@@ -303,6 +303,12 @@ fixtures = [
                     "Salary Component-custom_mauritius_hrdc_levy_base",
                     "Salary Component-custom_mauritius_prgf_base",
                     "Salary Component-custom_mauritius_eoy_bonus_qualifying_earning",
+                    "Salary Component-custom_mauritius_transport_treatment",
+                    "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
+                    "Salary Structure Assignment-custom_mauritius_private_car_registration",
+                    "Salary Slip-custom_mauritius_transport_allowance_total",
+                    "Salary Slip-custom_mauritius_transport_exempt_amount",
+                    "Salary Slip-custom_mauritius_transport_taxable_amount",
                 ],
             ]
         ],

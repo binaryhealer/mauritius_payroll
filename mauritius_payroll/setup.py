@@ -76,6 +76,20 @@ STATUTORY_SALARY_COMPONENTS = {
         "remove_if_zero_valued": 1,
         "custom_mauritius_csg_treatment": "Prescribed EOY Bonus",
     },
+    "Transport Allowance": {
+        "type": "Earning",
+        "salary_component_abbr": "TRNSP",
+        "description": "Mauritius Transport Allowance",
+        "is_tax_applicable": 1,
+        "remove_if_zero_valued": 1,
+        "custom_mauritius_transport_treatment": (
+            "Private Car Transport Allowance"
+        ),
+        "custom_mauritius_nsf_base": 0,
+        "custom_mauritius_hrdc_levy_base": 0,
+        "custom_mauritius_prgf_base": 0,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    },
 }
 
 

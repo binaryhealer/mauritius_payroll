@@ -29,6 +29,10 @@ def apply_regional_deductions(salary_slip):
 
     start_date = getdate(salary_slip.start_date)
 
+    # Snapshot Mauritius transport allowance tax treatment before
+    # cumulative FSC/PAYE calculations.
+    apply_mauritius_transport_allowance(salary_slip)
+
     period_number = get_mauritius_period_number(start_date)
 
     # December regular salary is PAYE period 6.
@@ -658,6 +662,196 @@ def apply_mauritius_hrdc_levy(salary_slip):
     )
 
 
+def get_mauritius_transport_allowance_total(salary_slip):
+    """
+    Return current Salary Slip earnings configured for the
+    Mauritius private-car transport allowance treatment.
+    """
+
+    total = 0.0
+
+    for row in salary_slip.get("earnings", []):
+        if not row.is_tax_applicable:
+            continue
+
+        treatment = frappe.get_cached_value(
+            "Salary Component",
+            row.salary_component,
+            "custom_mauritius_transport_treatment",
+        )
+
+        if treatment == "Private Car Transport Allowance":
+            total += flt(row.amount)
+
+    return total
+
+
+def get_mauritius_transport_assignment(salary_slip):
+    """
+    Return the latest submitted Salary Structure Assignment
+    effective for the Salary Slip.
+    """
+
+    assignments = frappe.get_all(
+        "Salary Structure Assignment",
+        filters={
+            "employee": salary_slip.employee,
+            "docstatus": 1,
+            "from_date": ["<=", salary_slip.end_date],
+        },
+        fields=[
+            "name",
+            "base",
+            "custom_mauritius_private_car_transport_eligible",
+            "custom_mauritius_private_car_registration",
+        ],
+        order_by="from_date desc",
+        limit=1,
+    )
+
+    if not assignments:
+        frappe.throw(
+            "A submitted Salary Structure Assignment is required "
+            "to determine Mauritius transport allowance treatment."
+        )
+
+    return assignments[0]
+
+
+def apply_mauritius_transport_allowance(salary_slip):
+    """
+    Calculate and snapshot Mauritius private-car transport allowance
+    treatment on the Salary Slip.
+
+    Exempt amount is the lesser of:
+    - actual eligible transport allowance paid;
+    - configured percentage of monthly basic salary; and
+    - configured maximum exemption.
+    """
+
+    total_transport = get_mauritius_transport_allowance_total(
+        salary_slip
+    )
+
+    salary_slip.custom_mauritius_transport_allowance_total = (
+        total_transport
+    )
+    salary_slip.custom_mauritius_transport_exempt_amount = 0.0
+    salary_slip.custom_mauritius_transport_taxable_amount = (
+        total_transport
+    )
+
+    if total_transport <= 0:
+        return {
+            "total": 0.0,
+            "exempt": 0.0,
+            "taxable": 0.0,
+        }
+
+    assignment = get_mauritius_transport_assignment(salary_slip)
+
+    if not assignment.custom_mauritius_private_car_transport_eligible:
+        return {
+            "total": total_transport,
+            "exempt": 0.0,
+            "taxable": total_transport,
+        }
+
+    registration = (
+        assignment.custom_mauritius_private_car_registration or ""
+    ).strip()
+
+    if not registration:
+        frappe.throw(
+            "Private Car Registration is required when the employee "
+            "is marked eligible for the Mauritius private-car "
+            "transport exemption."
+        )
+
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
+    )
+
+    basic_percent = (
+        flt(rules.transport_private_car_basic_percent) / 100
+    )
+    maximum_exemption = flt(
+        rules.transport_private_car_max_exemption
+    )
+    monthly_basic = flt(assignment.base)
+
+    exempt_amount = min(
+        total_transport,
+        monthly_basic * basic_percent,
+        maximum_exemption,
+    )
+
+    precision = (
+        frappe.get_precision(
+            "Salary Slip",
+            "custom_mauritius_transport_exempt_amount",
+        )
+        or 2
+    )
+
+    exempt_amount = flt(exempt_amount, precision)
+    taxable_amount = flt(
+        max(0, total_transport - exempt_amount),
+        precision,
+    )
+
+    salary_slip.custom_mauritius_transport_exempt_amount = (
+        exempt_amount
+    )
+    salary_slip.custom_mauritius_transport_taxable_amount = (
+        taxable_amount
+    )
+
+    return {
+        "total": total_transport,
+        "exempt": exempt_amount,
+        "taxable": taxable_amount,
+    }
+
+
+def get_previous_mauritius_transport_exempt_amount(salary_slip):
+    """
+    Return transport exemption already snapshotted on previous
+    submitted Salary Slips in the same payroll period.
+    """
+
+    start_date = getdate(salary_slip.start_date)
+
+    if start_date.month == 7:
+        return 0.0
+
+    period_start = getdate(
+        salary_slip.payroll_period.start_date
+    )
+    previous_period_end = add_days(start_date, -1)
+
+    previous_slips = frappe.get_all(
+        "Salary Slip",
+        filters={
+            "employee": salary_slip.employee,
+            "docstatus": 1,
+            "start_date": [">=", period_start],
+            "end_date": ["<=", previous_period_end],
+        },
+        fields=[
+            "custom_mauritius_transport_exempt_amount",
+        ],
+    )
+
+    return sum(
+        flt(
+            row.custom_mauritius_transport_exempt_amount
+            or 0
+        )
+        for row in previous_slips
+    )
+
+
 def get_current_mauritius_fsc_taxable_emoluments(salary_slip):
     """
     Split current taxable earnings between normal emoluments
@@ -681,6 +875,18 @@ def get_current_mauritius_fsc_taxable_emoluments(salary_slip):
             prescribed_eoy_bonus += flt(row.amount)
         else:
             normal_taxable += flt(row.amount)
+
+    exempt_transport = flt(
+        salary_slip.get(
+            "custom_mauritius_transport_exempt_amount"
+        )
+        or 0
+    )
+
+    normal_taxable = max(
+        0,
+        normal_taxable - exempt_transport,
+    )
 
     return {
         "normal_taxable": normal_taxable,
@@ -1191,7 +1397,17 @@ def get_current_taxable_emoluments(salary_slip):
         if row.is_tax_applicable:
             taxable_emoluments += flt(row.amount)
 
-    return taxable_emoluments
+    exempt_transport = flt(
+        salary_slip.get(
+            "custom_mauritius_transport_exempt_amount"
+        )
+        or 0
+    )
+
+    return max(
+        0,
+        taxable_emoluments - exempt_transport,
+    )
 
 
 def get_previous_taxable_emoluments(salary_slip):
@@ -1212,11 +1428,23 @@ def get_previous_taxable_emoluments(salary_slip):
 
     previous_period_end = add_days(start_date, -1)
 
-    return salary_slip.get_salary_slip_details(
+    previous_taxable = salary_slip.get_salary_slip_details(
         period_start,
         previous_period_end,
         parentfield="earnings",
         is_tax_applicable=1,
+    )
+
+    previous_transport_exempt = (
+        get_previous_mauritius_transport_exempt_amount(
+            salary_slip
+        )
+    )
+
+    return max(
+        0,
+        flt(previous_taxable)
+        - flt(previous_transport_exempt),
     )
 
 
