@@ -1,6 +1,10 @@
 import frappe
 from frappe.utils import flt, getdate, get_last_day
 
+from mauritius_payroll.payroll.statutory_rules import (
+    get_mauritius_statutory_rule_set,
+)
+
 
 EOY_QUALIFYING_FIELD = "custom_mauritius_eoy_bonus_qualifying_earning"
 
@@ -204,7 +208,14 @@ def get_mauritius_eoy_monthly_basic_salary(employee, year):
 def get_mauritius_eoy_regime(employee, year):
     monthly_basic_salary = get_mauritius_eoy_monthly_basic_salary(employee, year)
 
-    if monthly_basic_salary <= 100000:
+    year_end = getdate(f"{int(year)}-12-31")
+    rules = get_mauritius_statutory_rule_set(year_end)
+
+    workers_rights_threshold = flt(
+        rules.eoy_workers_rights_basic_threshold
+    )
+
+    if monthly_basic_salary <= workers_rights_threshold:
         return "Workers Rights Act"
 
     return "End of Year Gratuity Act"

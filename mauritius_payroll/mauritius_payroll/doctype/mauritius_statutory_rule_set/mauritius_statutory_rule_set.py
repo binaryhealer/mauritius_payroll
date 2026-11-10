@@ -1,0 +1,89 @@
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import getdate
+
+
+class MauritiusStatutoryRuleSet(Document):
+    def validate(self):
+        self.validate_effective_dates()
+        self.validate_fsc_thresholds()
+        self.validate_active_overlap()
+
+    def validate_effective_dates(self):
+        if (
+            self.effective_from
+            and self.effective_to
+            and getdate(self.effective_to) < getdate(self.effective_from)
+        ):
+            frappe.throw(
+                _("Effective To cannot be earlier than Effective From.")
+            )
+
+    def validate_fsc_thresholds(self):
+        periods = []
+
+        for row in self.fsc_thresholds or []:
+            period = int(row.period_number or 0)
+
+            if period < 1 or period > 13:
+                frappe.throw(
+                    _("FSC Period Number must be between 1 and 13.")
+                )
+
+            if period in periods:
+                frappe.throw(
+                    _("FSC Period {0} is entered more than once.").format(period)
+                )
+
+            if (row.threshold_amount or 0) < 0:
+                frappe.throw(
+                    _("FSC threshold cannot be negative.")
+                )
+
+            periods.append(period)
+
+        if self.status == "Active":
+            expected = set(range(1, 14))
+            actual = set(periods)
+
+            if actual != expected:
+                missing = sorted(expected - actual)
+
+                frappe.throw(
+                    _(
+                        "An Active Mauritius Statutory Rule Set must contain "
+                        "all 13 FSC periods. Missing periods: {0}"
+                    ).format(
+                        ", ".join(str(period) for period in missing)
+                        if missing
+                        else "None"
+                    )
+                )
+
+    def validate_active_overlap(self):
+        if (
+            self.status != "Active"
+            or not self.effective_from
+            or not self.effective_to
+        ):
+            return
+
+        overlapping = frappe.get_all(
+            "Mauritius Statutory Rule Set",
+            filters=[
+                ["name", "!=", self.name or ""],
+                ["status", "=", "Active"],
+                ["effective_from", "<=", self.effective_to],
+                ["effective_to", ">=", self.effective_from],
+            ],
+            pluck="name",
+            limit=1,
+        )
+
+        if overlapping:
+            frappe.throw(
+                _(
+                    "This effective period overlaps Active rule set {0}."
+                ).format(overlapping[0])
+            )

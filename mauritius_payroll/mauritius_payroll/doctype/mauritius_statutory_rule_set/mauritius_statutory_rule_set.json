@@ -1,0 +1,410 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:rule_set_name",
+ "creation": "2026-11-09 13:40:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "rule_set_name",
+  "status",
+  "effective_from",
+  "effective_to",
+
+  "source_section",
+  "source_reference",
+  "source_url",
+  "notes",
+
+  "paye_section",
+  "paye_periods",
+
+  "csg_section",
+  "csg_threshold",
+  "csg_column_break",
+  "csg_employee_lower_rate",
+  "csg_employee_upper_rate",
+  "csg_employer_lower_rate",
+  "csg_employer_upper_rate",
+
+  "nsf_section",
+  "nsf_minimum_base",
+  "nsf_maximum_base",
+  "nsf_column_break",
+  "nsf_employee_rate",
+  "nsf_employer_rate",
+  "nsf_minimum_age",
+  "nsf_retirement_age",
+
+  "prgf_section",
+  "prgf_rate",
+  "prgf_monthly_basic_ceiling",
+  "prgf_minimum_age",
+
+  "hrdc_section",
+  "hrdc_rate",
+  "hrdc_minimum_age",
+  "hrdc_final_retirement_age",
+
+  "fsc_section",
+  "fsc_rate",
+  "fsc_thresholds",
+
+  "eoy_section",
+  "eoy_workers_rights_basic_threshold",
+
+  "transport_section",
+  "transport_private_car_basic_percent",
+  "transport_private_car_max_exemption",
+
+  "overtime_section",
+  "overtime_general_hourly_divisor",
+  "overtime_garde_malade_hourly_divisor",
+  "overtime_column_break",
+  "overtime_weekday_multiplier",
+  "overtime_public_holiday_normal_multiplier",
+  "overtime_public_holiday_overtime_multiplier"
+ ],
+ "fields": [
+  {
+   "fieldname": "rule_set_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Rule Set Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nActive\nExpired",
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_to",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective To",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "source_section",
+   "fieldtype": "Section Break",
+   "label": "Legislation / Source"
+  },
+  {
+   "fieldname": "source_reference",
+   "fieldtype": "Data",
+   "label": "Source / Legal Reference"
+  },
+  {
+   "fieldname": "source_url",
+   "fieldtype": "Data",
+   "label": "Source URL",
+   "options": "URL"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+
+  {
+   "fieldname": "paye_section",
+   "fieldtype": "Section Break",
+   "label": "PAYE"
+  },
+  {
+   "default": "13",
+   "description": "Mauritius monthly PAYE uses 13 cumulative periods. Tax bands and rates remain in ERPNext Income Tax Slab.",
+   "fieldname": "paye_periods",
+   "fieldtype": "Int",
+   "label": "PAYE Periods",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "csg_section",
+   "fieldtype": "Section Break",
+   "label": "CSG"
+  },
+  {
+   "default": "50000",
+   "fieldname": "csg_threshold",
+   "fieldtype": "Currency",
+   "label": "CSG Monthly Threshold",
+   "reqd": 1
+  },
+  {
+   "fieldname": "csg_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1.5",
+   "fieldname": "csg_employee_lower_rate",
+   "fieldtype": "Percent",
+   "label": "Employee Rate - Up to Threshold",
+   "reqd": 1
+  },
+  {
+   "default": "3",
+   "fieldname": "csg_employee_upper_rate",
+   "fieldtype": "Percent",
+   "label": "Employee Rate - Above Threshold",
+   "reqd": 1
+  },
+  {
+   "default": "3",
+   "fieldname": "csg_employer_lower_rate",
+   "fieldtype": "Percent",
+   "label": "Employer Rate - Up to Threshold",
+   "reqd": 1
+  },
+  {
+   "default": "6",
+   "fieldname": "csg_employer_upper_rate",
+   "fieldtype": "Percent",
+   "label": "Employer Rate - Above Threshold",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "nsf_section",
+   "fieldtype": "Section Break",
+   "label": "NSF"
+  },
+  {
+   "default": "4580",
+   "fieldname": "nsf_minimum_base",
+   "fieldtype": "Currency",
+   "label": "Minimum Insurable Salary",
+   "reqd": 1
+  },
+  {
+   "default": "29710",
+   "fieldname": "nsf_maximum_base",
+   "fieldtype": "Currency",
+   "label": "Maximum Insurable Salary",
+   "reqd": 1
+  },
+  {
+   "fieldname": "nsf_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "nsf_employee_rate",
+   "fieldtype": "Percent",
+   "label": "Employee Rate",
+   "reqd": 1
+  },
+  {
+   "default": "2.5",
+   "fieldname": "nsf_employer_rate",
+   "fieldtype": "Percent",
+   "label": "Employer Rate",
+   "reqd": 1
+  },
+  {
+   "default": "18",
+   "fieldname": "nsf_minimum_age",
+   "fieldtype": "Int",
+   "label": "Minimum Age",
+   "reqd": 1
+  },
+  {
+   "default": "65",
+   "fieldname": "nsf_retirement_age",
+   "fieldtype": "Int",
+   "label": "Retirement Age",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "prgf_section",
+   "fieldtype": "Section Break",
+   "label": "PRGF"
+  },
+  {
+   "default": "4.5",
+   "fieldname": "prgf_rate",
+   "fieldtype": "Percent",
+   "label": "Employer Contribution Rate",
+   "reqd": 1
+  },
+  {
+   "default": "200000",
+   "fieldname": "prgf_monthly_basic_ceiling",
+   "fieldtype": "Currency",
+   "label": "Monthly Basic Salary Eligibility Ceiling",
+   "reqd": 1
+  },
+  {
+   "default": "16",
+   "fieldname": "prgf_minimum_age",
+   "fieldtype": "Int",
+   "label": "Minimum Age",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "hrdc_section",
+   "fieldtype": "Section Break",
+   "label": "HRDC Training Levy"
+  },
+  {
+   "default": "1.5",
+   "fieldname": "hrdc_rate",
+   "fieldtype": "Percent",
+   "label": "Levy Rate",
+   "reqd": 1
+  },
+  {
+   "default": "18",
+   "fieldname": "hrdc_minimum_age",
+   "fieldtype": "Int",
+   "label": "Minimum Age",
+   "reqd": 1
+  },
+  {
+   "default": "70",
+   "fieldname": "hrdc_final_retirement_age",
+   "fieldtype": "Int",
+   "label": "Final Retirement Age",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "fsc_section",
+   "fieldtype": "Section Break",
+   "label": "Fair Share Contribution"
+  },
+  {
+   "default": "15",
+   "fieldname": "fsc_rate",
+   "fieldtype": "Percent",
+   "label": "FSC Rate",
+   "reqd": 1
+  },
+  {
+   "fieldname": "fsc_thresholds",
+   "fieldtype": "Table",
+   "label": "Cumulative FSC Thresholds",
+   "options": "Mauritius FSC Threshold"
+  },
+
+  {
+   "fieldname": "eoy_section",
+   "fieldtype": "Section Break",
+   "label": "End of Year Bonus"
+  },
+  {
+   "default": "100000",
+   "description": "Monthly Basic salary at or below this threshold uses the Workers Rights Act regime.",
+   "fieldname": "eoy_workers_rights_basic_threshold",
+   "fieldtype": "Currency",
+   "label": "Workers Rights Act Basic Salary Threshold",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "transport_section",
+   "fieldtype": "Section Break",
+   "label": "Transport Allowance Exemption"
+  },
+  {
+   "default": "25",
+   "fieldname": "transport_private_car_basic_percent",
+   "fieldtype": "Percent",
+   "label": "Private Car Exemption - Percentage of Basic",
+   "reqd": 1
+  },
+  {
+   "default": "20000",
+   "fieldname": "transport_private_car_max_exemption",
+   "fieldtype": "Currency",
+   "label": "Private Car Exemption - Maximum",
+   "reqd": 1
+  },
+
+  {
+   "fieldname": "overtime_section",
+   "fieldtype": "Section Break",
+   "label": "Overtime - General Workers Rights Act"
+  },
+  {
+   "default": "195",
+   "fieldname": "overtime_general_hourly_divisor",
+   "fieldtype": "Float",
+   "label": "General Monthly Hourly Rate Divisor",
+   "reqd": 1
+  },
+  {
+   "default": "312",
+   "fieldname": "overtime_garde_malade_hourly_divisor",
+   "fieldtype": "Float",
+   "label": "Garde Malade Monthly Hourly Rate Divisor"
+  },
+  {
+   "fieldname": "overtime_column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1.5",
+   "fieldname": "overtime_weekday_multiplier",
+   "fieldtype": "Float",
+   "label": "Weekday Overtime Multiplier",
+   "reqd": 1
+  },
+  {
+   "default": "2",
+   "fieldname": "overtime_public_holiday_normal_multiplier",
+   "fieldtype": "Float",
+   "label": "Public Holiday Normal Hours Multiplier",
+   "reqd": 1
+  },
+  {
+   "default": "3",
+   "fieldname": "overtime_public_holiday_overtime_multiplier",
+   "fieldtype": "Float",
+   "label": "Public Holiday Overtime Multiplier",
+   "reqd": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-09 13:40:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mauritius Payroll",
+ "name": "Mauritius Statutory Rule Set",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "effective_from",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

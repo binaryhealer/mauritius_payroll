@@ -4,8 +4,10 @@ import math
 import frappe
 from frappe.utils import add_days, add_years, flt, getdate
 
-
-MRA_MONTHLY_PAYE_PERIODS = 13
+from mauritius_payroll.payroll.statutory_rules import (
+    get_mauritius_fsc_threshold as get_configured_mauritius_fsc_threshold,
+    get_mauritius_statutory_rule_set,
+)
 
 
 def apply_regional_deductions(salary_slip):
@@ -113,10 +115,14 @@ def apply_regional_deductions(salary_slip):
 
     # Calculate cumulative Mauritius tax using the relevant
     # fraction of the annual bands.
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    paye_periods = int(rules.paye_periods)
+
     cumulative_tax = calculate_mauritius_cumulative_tax(
         taxable_emoluments=cumulative_chargeable_income,
         tax_slab=tax_slab,
         period_number=period_number,
+        paye_periods=paye_periods,
     )
 
     # Mauritius PAYE is rounded DOWN to the nearest rupee.
@@ -173,7 +179,15 @@ def apply_mauritius_csg_employee(salary_slip):
     if not frappe.db.exists("Salary Component", "CSG Employee"):
         return
 
-    employee_rate = 0.015 if regular_base <= 50000 else 0.03
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    csg_threshold = flt(rules.csg_threshold)
+
+    employee_rate = (
+        flt(rules.csg_employee_lower_rate) / 100
+        if regular_base <= csg_threshold
+        else flt(rules.csg_employee_upper_rate) / 100
+    )
+
     precision = frappe.get_precision("Salary Detail", "amount") or 2
     csg_amount = flt(regular_base * employee_rate, precision)
 
@@ -216,7 +230,15 @@ def apply_mauritius_csg_employer(salary_slip):
     if not frappe.db.exists("Salary Component", "CSG Employer"):
         return
 
-    employer_rate = 0.03 if regular_base <= 50000 else 0.06
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    csg_threshold = flt(rules.csg_threshold)
+
+    employer_rate = (
+        flt(rules.csg_employer_lower_rate) / 100
+        if regular_base <= csg_threshold
+        else flt(rules.csg_employer_upper_rate) / 100
+    )
+
     precision = frappe.get_precision("Salary Detail", "amount") or 2
     csg_amount = flt(regular_base * employer_rate, precision)
 
@@ -331,8 +353,20 @@ def apply_mauritius_csg_eoy_bonus(salary_slip):
     previous_bonus = get_previous_prescribed_eoy_bonus(salary_slip)
     cumulative_bonus = previous_bonus + current_bonus
 
-    employee_rate = 0.015 if cumulative_bonus <= 50000 else 0.03
-    employer_rate = 0.03 if cumulative_bonus <= 50000 else 0.06
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    csg_threshold = flt(rules.csg_threshold)
+
+    employee_rate = (
+        flt(rules.csg_employee_lower_rate) / 100
+        if cumulative_bonus <= csg_threshold
+        else flt(rules.csg_employee_upper_rate) / 100
+    )
+    employer_rate = (
+        flt(rules.csg_employer_lower_rate) / 100
+        if cumulative_bonus <= csg_threshold
+        else flt(rules.csg_employer_upper_rate) / 100
+    )
+
     precision = frappe.get_precision("Salary Detail", "amount") or 2
 
     employee_csg = flt(current_bonus * employee_rate, precision)
@@ -366,23 +400,29 @@ def is_mauritius_nsf_age_eligible(salary_slip):
     start_date = getdate(salary_slip.start_date)
     end_date = getdate(salary_slip.end_date)
 
-    eighteenth_birthday = add_years(date_of_birth, 18)
-    retirement_birthday = add_years(date_of_birth, 65)
+    rules = get_mauritius_statutory_rule_set(start_date)
+    minimum_age = int(rules.nsf_minimum_age)
+    retirement_age = int(rules.nsf_retirement_age)
 
-    if end_date < eighteenth_birthday:
+    minimum_age_birthday = add_years(date_of_birth, minimum_age)
+    retirement_birthday = add_years(date_of_birth, retirement_age)
+
+    if end_date < minimum_age_birthday:
         return False
 
     if start_date >= retirement_birthday:
         return False
 
-    if start_date < eighteenth_birthday <= end_date:
+    if start_date < minimum_age_birthday <= end_date:
         frappe.throw(
-            "Employee attains age 18 during this payroll period. Review NSF treatment for the transition month before processing payroll."
+            f"Employee attains age {minimum_age} during this payroll period. "
+            "Review NSF treatment for the transition month before processing payroll."
         )
 
     if start_date < retirement_birthday <= end_date:
         frappe.throw(
-            "Employee attains retirement age 65 during this payroll period. Review NSF treatment for the transition month before processing payroll."
+            f"Employee attains retirement age {retirement_age} during this payroll period. "
+            "Review NSF treatment for the transition month before processing payroll."
         )
 
     return True
@@ -413,13 +453,18 @@ def apply_mauritius_nsf(salary_slip):
         )
         return
 
-    # Monthly NSF insurable salary for employees outside private households,
-    # effective 01 July 2026.
-    insured_base = min(max(raw_base, 4580), 29710)
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+
+    minimum_base = flt(rules.nsf_minimum_base)
+    maximum_base = flt(rules.nsf_maximum_base)
+    employee_rate = flt(rules.nsf_employee_rate) / 100
+    employer_rate = flt(rules.nsf_employer_rate) / 100
+
+    insured_base = min(max(raw_base, minimum_base), maximum_base)
 
     # NSF is rounded to the nearest whole rupee (0.50 rounds upward).
-    employee_nsf = math.floor((insured_base * 0.01) + 0.5)
-    employer_nsf = math.floor((insured_base * 0.025) + 0.5)
+    employee_nsf = math.floor((insured_base * employee_rate) + 0.5)
+    employer_nsf = math.floor((insured_base * employer_rate) + 0.5)
 
     add_mauritius_csg_component(
         salary_slip,
@@ -470,21 +515,27 @@ def is_mauritius_prgf_eligible(salary_slip):
     date_of_birth = getdate(employee.date_of_birth)
     start_date = getdate(salary_slip.start_date)
     end_date = getdate(salary_slip.end_date)
-    sixteenth_birthday = add_years(date_of_birth, 16)
 
-    if end_date < sixteenth_birthday:
+    rules = get_mauritius_statutory_rule_set(start_date)
+    minimum_age = int(rules.prgf_minimum_age)
+    monthly_basic_ceiling = flt(rules.prgf_monthly_basic_ceiling)
+
+    minimum_age_birthday = add_years(date_of_birth, minimum_age)
+
+    if end_date < minimum_age_birthday:
         return False
 
-    if start_date < sixteenth_birthday <= end_date:
+    if start_date < minimum_age_birthday <= end_date:
         frappe.throw(
-            "Employee attains age 16 during this payroll period. Review PRGF treatment for the transition month before processing payroll."
+            f"Employee attains age {minimum_age} during this payroll period. "
+            "Review PRGF treatment for the transition month before processing payroll."
         )
 
     if (employee.custom_mauritius_prgf_exemption or "").strip():
         return False
 
     monthly_basic_salary = get_mauritius_prgf_monthly_basic_salary(salary_slip)
-    if monthly_basic_salary > 200000:
+    if monthly_basic_salary > monthly_basic_ceiling:
         return False
 
     return True
@@ -511,8 +562,11 @@ def apply_mauritius_prgf(salary_slip):
     elif not is_mauritius_prgf_eligible(salary_slip):
         contribution = 0
     else:
+        rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+        prgf_rate = flt(rules.prgf_rate) / 100
+
         precision = frappe.get_precision("Salary Detail", "amount") or 2
-        contribution = flt(prgf_base * 0.045, precision)
+        contribution = flt(prgf_base * prgf_rate, precision)
 
     add_mauritius_csg_component(
         salary_slip,
@@ -536,23 +590,33 @@ def is_mauritius_hrdc_age_eligible(salary_slip):
     start_date = getdate(salary_slip.start_date)
     end_date = getdate(salary_slip.end_date)
 
-    eighteenth_birthday = add_years(date_of_birth, 18)
-    final_retirement_birthday = add_years(date_of_birth, 70)
+    rules = get_mauritius_statutory_rule_set(start_date)
+    minimum_age = int(rules.hrdc_minimum_age)
+    final_retirement_age = int(rules.hrdc_final_retirement_age)
 
-    if end_date < eighteenth_birthday:
+    minimum_age_birthday = add_years(date_of_birth, minimum_age)
+    final_retirement_birthday = add_years(
+        date_of_birth,
+        final_retirement_age,
+    )
+
+    if end_date < minimum_age_birthday:
         return False
 
     if start_date >= final_retirement_birthday:
         return False
 
-    if start_date < eighteenth_birthday <= end_date:
+    if start_date < minimum_age_birthday <= end_date:
         frappe.throw(
-            "Employee attains age 18 during this payroll period. Review HRDC Training Levy treatment for the transition month before processing payroll."
+            f"Employee attains age {minimum_age} during this payroll period. "
+            "Review HRDC Training Levy treatment for the transition month before processing payroll."
         )
 
     if start_date < final_retirement_birthday <= end_date:
         frappe.throw(
-            "Employee attains final retirement age 70 during this payroll period. Review HRDC Training Levy treatment for the transition month before processing payroll."
+            f"Employee attains final retirement age {final_retirement_age} "
+            "during this payroll period. Review HRDC Training Levy treatment "
+            "for the transition month before processing payroll."
         )
 
     return True
@@ -580,8 +644,11 @@ def apply_mauritius_hrdc_levy(salary_slip):
         )
         return
 
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    hrdc_rate = flt(rules.hrdc_rate) / 100
+
     precision = frappe.get_precision("Salary Detail", "amount") or 2
-    levy_amount = flt(hrdc_base * 0.015, precision)
+    levy_amount = flt(hrdc_base * hrdc_rate, precision)
 
     add_mauritius_csg_component(
         salary_slip,
@@ -654,18 +721,25 @@ def calculate_mauritius_fsc_deduction(
     cumulative_chargeable_income,
     threshold,
     previous_fsc=0,
+    fsc_rate_percent=None,
 ):
     """
     Calculate current-period Mauritius Fair Share Contribution.
 
-    FSC is 15% of cumulative chargeable income above the
-    applicable cumulative FSC threshold, less FSC already withheld.
+    FSC is the configured statutory percentage of cumulative
+    chargeable income above the applicable cumulative FSC threshold,
+    less FSC already withheld.
     """
+
+    if fsc_rate_percent is None:
+        frappe.throw("Mauritius FSC rate is required for the calculation.")
+
+    fsc_rate = flt(fsc_rate_percent) / 100
 
     cumulative_liability = math.floor(
         max(
             0,
-            (flt(cumulative_chargeable_income) - flt(threshold)) * 0.15,
+            (flt(cumulative_chargeable_income) - flt(threshold)) * fsc_rate,
         )
     )
 
@@ -729,6 +803,9 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
 
     start_date = getdate(salary_slip.start_date)
 
+    rules = get_mauritius_statutory_rule_set(start_date)
+    fsc_rate_percent = flt(rules.fsc_rate)
+
     normal_taxable = flt(split["normal_taxable"])
     prescribed_bonus = flt(split["prescribed_eoy_bonus"])
     total_taxable = flt(split["total_taxable"])
@@ -753,8 +830,9 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
 
         bonus_fsc = calculate_mauritius_fsc_deduction(
             bonus_chargeable,
-            get_mauritius_fsc_threshold_for_period(6),
+            get_mauritius_fsc_threshold_for_period(start_date, 6),
             previous_fsc,
+            fsc_rate_percent=fsc_rate_percent,
         )
 
         fsc_after_bonus = previous_fsc + bonus_fsc
@@ -778,8 +856,9 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
 
         december_fsc = calculate_mauritius_fsc_deduction(
             december_chargeable,
-            get_mauritius_fsc_threshold_for_period(7),
+            get_mauritius_fsc_threshold_for_period(start_date, 7),
             fsc_after_bonus,
+            fsc_rate_percent=fsc_rate_percent,
         )
 
         return bonus_fsc + december_fsc
@@ -809,67 +888,46 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
     return calculate_mauritius_fsc_deduction(
         cumulative_chargeable,
         get_mauritius_fsc_threshold_for_period(
-            period_number
+            start_date,
+            period_number,
         ),
         previous_fsc,
+        fsc_rate_percent=fsc_rate_percent,
     )
 
 
-def get_mauritius_fsc_threshold_for_period(period_number):
+def get_mauritius_fsc_threshold_for_period(value, period_number):
     """
-    Return the published cumulative Mauritius FSC threshold
+    Return the configured cumulative Mauritius FSC threshold
     for statutory periods 1 through 13.
     """
 
-    thresholds = {
-        1: 923077.0,
-        2: 1846154.0,
-        3: 2769231.0,
-        4: 3692308.0,
-        5: 4615385.0,
-        6: 5538562.0,
-        7: 6461538.0,
-        8: 7384615.0,
-        9: 8307692.0,
-        10: 9230769.0,
-        11: 10153846.0,
-        12: 11076923.0,
-        13: 12000000.0,
-    }
-
-    return thresholds.get(int(period_number or 0))
+    return get_configured_mauritius_fsc_threshold(
+        value,
+        period_number,
+    )
 
 
 def get_mauritius_fsc_threshold(value, prescribed_eoy_bonus=False):
     """
-    Return the published cumulative Mauritius FSC income threshold.
+    Return the configured cumulative Mauritius FSC income threshold.
 
-    The prescribed EOY bonus has its own threshold period.
-    In the normal payroll workflow, where the EOY bonus is included
-    together with the December Salary Slip, the December threshold applies.
+    Prescribed EOY bonus uses statutory period 6.
+    Normal December remuneration uses statutory period 7.
     """
 
     if prescribed_eoy_bonus:
-        return 5538562.0
+        period_number = 6
+    else:
+        period_number = get_mauritius_fsc_period_number(value)
 
-    month = getdate(value).month
+    if not period_number:
+        return None
 
-    thresholds = {
-        7: 923077.0,
-        8: 1846154.0,
-        9: 2769231.0,
-        10: 3692308.0,
-        11: 4615385.0,
-        12: 6461538.0,
-        1: 7384615.0,
-        2: 8307692.0,
-        3: 9230769.0,
-        4: 10153846.0,
-        5: 11076923.0,
-        6: 12000000.0,
-    }
-
-    return thresholds.get(month)
+    return get_configured_mauritius_fsc_threshold(
+        value,
+        period_number,
+    )
 
 
 def get_mauritius_period_number(value):
@@ -998,6 +1056,9 @@ def get_cumulative_edf_relief(salary_slip, period_number):
     if not salary_slip.tax_slab.allow_tax_exemption:
         return 0.0
 
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    paye_periods = int(rules.paye_periods)
+
     # Any standard exemption configured on the Income Tax Slab
     # applies from the beginning of the income year.
     standard_exemption = flt(
@@ -1007,7 +1068,7 @@ def get_cumulative_edf_relief(salary_slip, period_number):
     cumulative_relief = (
         standard_exemption
         * flt(period_number)
-        / MRA_MONTHLY_PAYE_PERIODS
+        / flt(paye_periods)
     )
 
     history = get_edf_declaration_history(salary_slip)
@@ -1036,7 +1097,7 @@ def get_cumulative_edf_relief(salary_slip, period_number):
 
         if period_number >= start_period:
             remaining_periods = (
-                MRA_MONTHLY_PAYE_PERIODS
+                paye_periods
                 - start_period
                 + 1
             )
@@ -1187,18 +1248,23 @@ def calculate_mauritius_cumulative_tax(
     taxable_emoluments,
     tax_slab,
     period_number,
+    paye_periods,
 ):
     """
     Calculate cumulative Mauritius PAYE using the annual ERPNext
-    Income Tax Slab prorated over 13 PAYE periods.
+    Income Tax Slab prorated over the configured PAYE periods.
     """
 
     remaining_income = flt(taxable_emoluments)
     tax_amount = 0.0
 
+    paye_periods = int(paye_periods or 0)
+    if paye_periods <= 0:
+        frappe.throw("Mauritius PAYE period count must be greater than zero.")
+
     period_fraction = (
         flt(period_number)
-        / MRA_MONTHLY_PAYE_PERIODS
+        / flt(paye_periods)
     )
 
     slabs = sorted(
@@ -1328,10 +1394,14 @@ def update_mauritius_income_tax_breakup(salary_slip, method=None):
     # Full-year Mauritius tax liability
     # -----------------------------------------------------
 
+    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    paye_periods = int(rules.paye_periods)
+
     annual_tax = calculate_mauritius_cumulative_tax(
         taxable_emoluments=annual_chargeable_income,
         tax_slab=tax_slab,
-        period_number=MRA_MONTHLY_PAYE_PERIODS,
+        period_number=paye_periods,
+        paye_periods=paye_periods,
     )
 
     annual_tax = math.floor(max(0, annual_tax))

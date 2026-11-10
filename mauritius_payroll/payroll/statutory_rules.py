@@ -1,0 +1,73 @@
+import frappe
+from frappe import _
+from frappe.utils import formatdate, getdate
+
+
+RULE_SET_DOCTYPE = "Mauritius Statutory Rule Set"
+
+
+def get_mauritius_statutory_rule_set(value, throw=True):
+    target_date = getdate(value)
+
+    matches = frappe.get_all(
+        RULE_SET_DOCTYPE,
+        filters=[
+            ["status", "=", "Active"],
+            ["effective_from", "<=", target_date],
+            ["effective_to", ">=", target_date],
+        ],
+        fields=["name", "effective_from", "effective_to"],
+        order_by="effective_from desc",
+        limit=2,
+    )
+
+    if not matches:
+        if throw:
+            frappe.throw(
+                _("No Active Mauritius Statutory Rule Set exists for {0}.").format(
+                    formatdate(target_date)
+                )
+            )
+        return None
+
+    if len(matches) > 1:
+        frappe.throw(
+            _("More than one Active Mauritius Statutory Rule Set applies to {0}.").format(
+                formatdate(target_date)
+            )
+        )
+
+    return frappe.get_cached_doc(
+        RULE_SET_DOCTYPE,
+        matches[0].name,
+    )
+
+
+def get_mauritius_statutory_rule_value(value, fieldname, default=None):
+    rule_set = get_mauritius_statutory_rule_set(value)
+    result = rule_set.get(fieldname)
+
+    if result is None:
+        return default
+
+    return result
+
+
+def get_mauritius_fsc_threshold(value, period_number):
+    period_number = int(period_number or 0)
+
+    if period_number < 1 or period_number > 13:
+        frappe.throw(_("Mauritius FSC period must be between 1 and 13."))
+
+    rule_set = get_mauritius_statutory_rule_set(value)
+
+    for row in rule_set.fsc_thresholds or []:
+        if int(row.period_number or 0) == period_number:
+            return row.threshold_amount
+
+    frappe.throw(
+        _(
+            "FSC threshold for period {0} is missing from "
+            "Mauritius Statutory Rule Set {1}."
+        ).format(period_number, rule_set.name)
+    )

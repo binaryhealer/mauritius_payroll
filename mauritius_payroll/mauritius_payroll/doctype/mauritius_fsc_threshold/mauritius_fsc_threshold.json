@@ -1,0 +1,39 @@
+{
+ "actions": [],
+ "creation": "2026-11-09 13:40:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "period_number",
+  "threshold_amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "period_number",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Period Number",
+   "reqd": 1
+  },
+  {
+   "fieldname": "threshold_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Cumulative Threshold",
+   "precision": "2",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-09 13:40:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mauritius Payroll",
+ "name": "Mauritius FSC Threshold",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC",
+ "states": []
+}
