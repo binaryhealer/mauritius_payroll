@@ -2,10 +2,11 @@
 import math
 
 import frappe
-from frappe.utils import add_days, add_years, flt, getdate
+from frappe.utils import add_days, add_years, flt, getdate, get_last_day
 
 from mauritius_payroll.payroll.statutory_rules import (
     get_mauritius_fsc_threshold as get_configured_mauritius_fsc_threshold,
+    get_mauritius_reference_rate,
     get_mauritius_statutory_rule_set,
 )
 
@@ -972,11 +973,168 @@ def calculate_mauritius_fringe_housing(
     }
 
 
+def calculate_mauritius_loan_fringe_benefits(
+    salary_slip,
+    rules,
+    precision,
+):
+    """
+    Calculate monthly taxable benefit for interest-free
+    or reduced-interest employee loans.
+    """
+
+    rows = (
+        salary_slip.get(
+            "custom_mauritius_loan_fringe_benefits"
+        )
+        or []
+    )
+
+    if not rows:
+        return {
+            "total": 0,
+            "rows": [],
+        }
+
+    rate_date = get_last_day(
+        getdate(salary_slip.end_date)
+    )
+
+    reference = get_mauritius_reference_rate(
+        rules,
+        rate_date,
+    )
+
+    margin = flt(
+        rules.fringe_loan_repo_margin_percent
+    )
+
+    statutory_rate = (
+        flt(reference.reference_rate_percent)
+        + margin
+    )
+
+    calculated_rows = []
+    total = 0.0
+
+    for row in rows:
+        loan_reference = (
+            row.loan_reference or ""
+        ).strip()
+
+        if not loan_reference:
+            frappe.throw(
+                "Loan Reference is required for a "
+                "Mauritius Loan Fringe Benefit."
+            )
+
+        balance = flt(
+            row.interest_calculation_balance
+        )
+
+        interest_paid = flt(
+            row.interest_paid_by_employee
+        )
+
+        if balance < 0:
+            frappe.throw(
+                "Interest Calculation Balance cannot be "
+                f"negative for loan {loan_reference}."
+            )
+
+        if interest_paid < 0:
+            frappe.throw(
+                "Interest Paid by Employee cannot be "
+                f"negative for loan {loan_reference}."
+            )
+
+        statutory_interest = (
+            balance
+            * statutory_rate
+            / 100
+            / 12
+        )
+
+        taxable_value = max(
+            0,
+            statutory_interest - interest_paid,
+        )
+
+        statutory_interest = flt(
+            statutory_interest,
+            precision,
+        )
+
+        taxable_value = flt(
+            taxable_value,
+            precision,
+        )
+
+        row.reference_rate_effective_from = (
+            reference.effective_from
+        )
+
+        row.reference_rate_percent = flt(
+            reference.reference_rate_percent,
+            4,
+        )
+
+        row.statutory_rate_percent = flt(
+            statutory_rate,
+            4,
+        )
+
+        row.statutory_interest_for_month = (
+            statutory_interest
+        )
+
+        row.taxable_loan_benefit = taxable_value
+
+        total += taxable_value
+
+        calculated_rows.append(
+            {
+                "row": row,
+                "loan_reference": loan_reference,
+                "balance": balance,
+                "interest_paid": interest_paid,
+                "reference_rate_effective_from": (
+                    reference.effective_from
+                ),
+                "reference_rate_percent": flt(
+                    reference.reference_rate_percent,
+                    4,
+                ),
+                "statutory_rate_percent": flt(
+                    statutory_rate,
+                    4,
+                ),
+                "statutory_interest": (
+                    statutory_interest
+                ),
+                "taxable_value": taxable_value,
+                "source_reference": (
+                    reference.source_reference
+                ),
+            }
+        )
+
+    return {
+        "total": flt(total, precision),
+        "rows": calculated_rows,
+    }
+
+
 def apply_mauritius_fringe_benefits(salary_slip):
     """
-    Calculate recurring Mauritius fringe benefits from the
-    effective Salary Structure Assignment and snapshot them
-    onto the Salary Slip.
+    Calculate Mauritius recurring fringe benefits and employee
+    loan fringe benefits.
+
+    Recurring fringe benefits are sourced from the effective
+    Salary Structure Assignment.
+
+    Loan fringe benefits are sourced directly from the Salary
+    Slip loan fringe benefit table.
     """
 
     salary_slip.set(
@@ -984,30 +1142,6 @@ def apply_mauritius_fringe_benefits(salary_slip):
         [],
     )
     salary_slip.custom_mauritius_fringe_benefit_total = 0
-
-    assignment = (
-        get_mauritius_fringe_benefit_assignment(
-            salary_slip
-        )
-    )
-
-    if (
-        not assignment
-        or not assignment.get(
-            "custom_mauritius_fringe_benefits"
-        )
-    ):
-        add_mauritius_csg_component(
-            salary_slip,
-            "Fringe Benefit",
-            0,
-            "earnings",
-        )
-
-        return {
-            "total": 0,
-            "rows": [],
-        }
 
     rules = get_mauritius_statutory_rule_set(
         salary_slip.start_date
@@ -1021,101 +1155,129 @@ def apply_mauritius_fringe_benefits(salary_slip):
         or 2
     )
 
-    calculated_rows = []
-    non_housing_total = 0.0
-
-    for row in assignment.get(
-        "custom_mauritius_fringe_benefits",
-        [],
-    ):
-        if row.benefit_type in (
-            "Employer-Owned Housing",
-            "Employer-Rented Housing",
-        ):
-            continue
-
-        result = calculate_mauritius_fringe_non_housing(
-            row,
-            rules,
-        )
-
-        if result is None:
-            frappe.throw(
-                "Unsupported Mauritius Fringe Benefit Type: "
-                f"{row.benefit_type}"
-            )
-
-        result["row"] = row
-        calculated_rows.append(result)
-
-        non_housing_total += flt(
-            result["taxable_value"]
-        )
-
-    housing_base = (
-        get_mauritius_fringe_housing_base(
+    assignment = (
+        get_mauritius_fringe_benefit_assignment(
             salary_slip
         )
-        + non_housing_total
     )
 
-    for row in assignment.get(
-        "custom_mauritius_fringe_benefits",
-        [],
+    calculated_rows = []
+    fixed_taxable_total = 0.0
+
+    if (
+        assignment
+        and assignment.get(
+            "custom_mauritius_fringe_benefits"
+        )
     ):
-        if row.benefit_type not in (
-            "Employer-Owned Housing",
-            "Employer-Rented Housing",
+        non_housing_total = 0.0
+
+        for row in assignment.get(
+            "custom_mauritius_fringe_benefits",
+            [],
         ):
-            continue
+            if row.benefit_type in (
+                "Employer-Owned Housing",
+                "Employer-Rented Housing",
+            ):
+                continue
 
-        result = calculate_mauritius_fringe_housing(
-            row,
-            rules,
-            housing_base,
+            result = calculate_mauritius_fringe_non_housing(
+                row,
+                rules,
+            )
+
+            if result is None:
+                frappe.throw(
+                    "Unsupported Mauritius Fringe Benefit Type: "
+                    f"{row.benefit_type}"
+                )
+
+            result["row"] = row
+            calculated_rows.append(result)
+
+            non_housing_total += flt(
+                result["taxable_value"]
+            )
+
+        housing_base = (
+            get_mauritius_fringe_housing_base(
+                salary_slip
+            )
+            + non_housing_total
         )
 
-        result["row"] = row
-        calculated_rows.append(result)
+        for row in assignment.get(
+            "custom_mauritius_fringe_benefits",
+            [],
+        ):
+            if row.benefit_type not in (
+                "Employer-Owned Housing",
+                "Employer-Rented Housing",
+            ):
+                continue
 
-    taxable_total = 0.0
+            result = calculate_mauritius_fringe_housing(
+                row,
+                rules,
+                housing_base,
+            )
 
-    for result in calculated_rows:
-        row = result["row"]
+            result["row"] = row
+            calculated_rows.append(result)
 
-        statutory_value = flt(
-            result["statutory_value"],
-            precision,
-        )
-        contribution = flt(
-            result["employee_contribution"],
-            precision,
-        )
-        taxable_value = flt(
-            result["taxable_value"],
-            precision,
-        )
+        for result in calculated_rows:
+            row = result["row"]
 
-        taxable_total += taxable_value
+            statutory_value = flt(
+                result["statutory_value"],
+                precision,
+            )
+            contribution = flt(
+                result["employee_contribution"],
+                precision,
+            )
+            taxable_value = flt(
+                result["taxable_value"],
+                precision,
+            )
 
-        salary_slip.append(
-            "custom_mauritius_fringe_benefit_snapshot",
-            {
-                "benefit_type": row.benefit_type,
-                "description": row.description,
-                "statutory_value": statutory_value,
-                "employee_contribution": contribution,
-                "taxable_value": taxable_value,
-                "calculation_basis": (
-                    result["calculation_basis"]
-                ),
-                "source_assignment": assignment.name,
-                "source_assignment_row": row.name,
-            },
-        )
+            fixed_taxable_total += taxable_value
+
+            salary_slip.append(
+                "custom_mauritius_fringe_benefit_snapshot",
+                {
+                    "benefit_type": row.benefit_type,
+                    "description": row.description,
+                    "statutory_value": statutory_value,
+                    "employee_contribution": contribution,
+                    "taxable_value": taxable_value,
+                    "calculation_basis": (
+                        result["calculation_basis"]
+                    ),
+                    "source_assignment": assignment.name,
+                    "source_assignment_row": row.name,
+                },
+            )
+
+    fixed_taxable_total = flt(
+        fixed_taxable_total,
+        precision,
+    )
+
+    loan_result = calculate_mauritius_loan_fringe_benefits(
+        salary_slip,
+        rules,
+        precision,
+    )
+
+    loan_taxable_total = flt(
+        loan_result["total"],
+        precision,
+    )
 
     taxable_total = flt(
-        taxable_total,
+        fixed_taxable_total + loan_taxable_total,
         precision,
     )
 
@@ -1132,7 +1294,10 @@ def apply_mauritius_fringe_benefits(salary_slip):
 
     return {
         "total": taxable_total,
+        "fixed_total": fixed_taxable_total,
+        "loan_total": loan_taxable_total,
         "rows": calculated_rows,
+        "loan_rows": loan_result["rows"],
     }
 
 

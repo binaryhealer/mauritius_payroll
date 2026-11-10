@@ -323,6 +323,7 @@ fixtures = [
                     "Salary Structure Assignment-custom_mauritius_fringe_benefits",
                     "Salary Slip-custom_mauritius_fringe_benefit_snapshot",
                     "Salary Slip-custom_mauritius_fringe_benefit_total",
+                    "Salary Slip-custom_mauritius_loan_fringe_benefits",
                 ],
             ]
         ],
