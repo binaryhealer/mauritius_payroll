@@ -1,0 +1,137 @@
+{
+ "actions": [],
+ "creation": "2026-11-10 10:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "benefit_type",
+  "description",
+  "car_section",
+  "car_cost",
+  "car_is_electric",
+  "car_engine_cc",
+  "housing_section",
+  "housing_furnished",
+  "monthly_rent",
+  "hotel_section",
+  "hotel_full_board_status",
+  "hotel_staff_category",
+  "contribution_section",
+  "employee_contribution",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "benefit_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Benefit Type",
+   "options": "Company Car\nEmployer-Owned Housing\nEmployer-Rented Housing\nHotel Full Board & Lodging\nHotel Accommodation",
+   "reqd": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Description"
+  },
+  {
+   "fieldname": "car_section",
+   "fieldtype": "Section Break",
+   "label": "Company Car",
+   "depends_on": "eval:doc.benefit_type==\"Company Car\""
+  },
+  {
+   "fieldname": "car_cost",
+   "fieldtype": "Currency",
+   "label": "Car Cost",
+   "depends_on": "eval:doc.benefit_type==\"Company Car\"",
+   "mandatory_depends_on": "eval:doc.benefit_type==\"Company Car\""
+  },
+  {
+   "default": "0",
+   "fieldname": "car_is_electric",
+   "fieldtype": "Check",
+   "label": "Electric Car",
+   "depends_on": "eval:doc.benefit_type==\"Company Car\""
+  },
+  {
+   "fieldname": "car_engine_cc",
+   "fieldtype": "Int",
+   "label": "Engine Capacity (cc)",
+   "depends_on": "eval:doc.benefit_type==\"Company Car\" && !doc.car_is_electric",
+   "mandatory_depends_on": "eval:doc.benefit_type==\"Company Car\" && !doc.car_is_electric"
+  },
+  {
+   "fieldname": "housing_section",
+   "fieldtype": "Section Break",
+   "label": "Housing",
+   "depends_on": "eval:doc.benefit_type==\"Employer-Owned Housing\" || doc.benefit_type==\"Employer-Rented Housing\""
+  },
+  {
+   "default": "0",
+   "fieldname": "housing_furnished",
+   "fieldtype": "Check",
+   "label": "Furnished",
+   "depends_on": "eval:doc.benefit_type==\"Employer-Owned Housing\""
+  },
+  {
+   "fieldname": "monthly_rent",
+   "fieldtype": "Currency",
+   "label": "Monthly Rent Paid by Employer",
+   "depends_on": "eval:doc.benefit_type==\"Employer-Rented Housing\"",
+   "mandatory_depends_on": "eval:doc.benefit_type==\"Employer-Rented Housing\""
+  },
+  {
+   "fieldname": "hotel_section",
+   "fieldtype": "Section Break",
+   "label": "Hotel Accommodation",
+   "depends_on": "eval:doc.benefit_type==\"Hotel Full Board & Lodging\" || doc.benefit_type==\"Hotel Accommodation\""
+  },
+  {
+   "fieldname": "hotel_full_board_status",
+   "fieldtype": "Select",
+   "label": "Full Board Status",
+   "options": "Single\nMarried",
+   "depends_on": "eval:doc.benefit_type==\"Hotel Full Board & Lodging\"",
+   "mandatory_depends_on": "eval:doc.benefit_type==\"Hotel Full Board & Lodging\""
+  },
+  {
+   "fieldname": "hotel_staff_category",
+   "fieldtype": "Select",
+   "label": "Hotel Staff Category",
+   "options": "Managing/Supervisory\nOther Staff",
+   "depends_on": "eval:doc.benefit_type==\"Hotel Accommodation\"",
+   "mandatory_depends_on": "eval:doc.benefit_type==\"Hotel Accommodation\""
+  },
+  {
+   "fieldname": "contribution_section",
+   "fieldtype": "Section Break",
+   "label": "Employee Contribution"
+  },
+  {
+   "default": "0",
+   "fieldname": "employee_contribution",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Employee Contribution"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-10 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mauritius Payroll",
+ "name": "Mauritius Fringe Benefit Assignment",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC",
+ "states": []
+}

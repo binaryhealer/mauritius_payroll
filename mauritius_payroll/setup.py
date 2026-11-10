@@ -102,6 +102,19 @@ STATUTORY_SALARY_COMPONENTS = {
         "custom_mauritius_prgf_base": 1,
         "custom_mauritius_eoy_bonus_qualifying_earning": 1,
     },
+    "Fringe Benefit": {
+        "type": "Earning",
+        "salary_component_abbr": "FB",
+        "description": "Mauritius Taxable Fringe Benefit",
+        "is_tax_applicable": 1,
+        "depends_on_payment_days": 0,
+        "do_not_include_in_total": 1,
+        "remove_if_zero_valued": 1,
+        "custom_mauritius_nsf_base": 0,
+        "custom_mauritius_hrdc_levy_base": 0,
+        "custom_mauritius_prgf_base": 0,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    },
 }
 
 

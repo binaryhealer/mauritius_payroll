@@ -1,0 +1,82 @@
+{
+ "actions": [],
+ "creation": "2026-11-10 10:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "benefit_type",
+  "description",
+  "statutory_value",
+  "employee_contribution",
+  "taxable_value",
+  "calculation_basis",
+  "source_assignment",
+  "source_assignment_row"
+ ],
+ "fields": [
+  {
+   "fieldname": "benefit_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Benefit Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "label": "Description",
+   "read_only": 1
+  },
+  {
+   "fieldname": "statutory_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Statutory Value",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_contribution",
+   "fieldtype": "Currency",
+   "label": "Employee Contribution",
+   "read_only": 1
+  },
+  {
+   "fieldname": "taxable_value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Taxable Value",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculation_basis",
+   "fieldtype": "Small Text",
+   "label": "Calculation Basis",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_assignment",
+   "fieldtype": "Link",
+   "label": "Salary Structure Assignment",
+   "options": "Salary Structure Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_assignment_row",
+   "fieldtype": "Data",
+   "label": "Source Assignment Row",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-10 10:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mauritius Payroll",
+ "name": "Mauritius Fringe Benefit Snapshot",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC",
+ "states": []
+}

@@ -320,6 +320,9 @@ fixtures = [
                     "Salary Slip-custom_mauritius_overtime_public_holiday_normal_amount",
                     "Salary Slip-custom_mauritius_overtime_public_holiday_overtime_amount",
                     "Salary Slip-custom_mauritius_overtime_total",
+                    "Salary Structure Assignment-custom_mauritius_fringe_benefits",
+                    "Salary Slip-custom_mauritius_fringe_benefit_snapshot",
+                    "Salary Slip-custom_mauritius_fringe_benefit_total",
                 ],
             ]
         ],

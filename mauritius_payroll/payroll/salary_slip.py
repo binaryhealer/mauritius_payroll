@@ -37,6 +37,9 @@ def apply_regional_deductions(salary_slip):
     # cumulative FSC/PAYE calculations.
     apply_mauritius_transport_allowance(salary_slip)
 
+    # Calculate and snapshot taxable Mauritius fringe benefits.
+    apply_mauritius_fringe_benefits(salary_slip)
+
     period_number = get_mauritius_period_number(start_date)
 
     # December regular salary is PAYE period 6.
@@ -664,6 +667,473 @@ def apply_mauritius_hrdc_levy(salary_slip):
         levy_amount,
         "employer_contributions",
     )
+
+
+def get_mauritius_fringe_benefit_assignment(salary_slip):
+    """
+    Return the latest submitted Salary Structure Assignment
+    effective for the Salary Slip.
+    """
+
+    assignments = frappe.get_all(
+        "Salary Structure Assignment",
+        filters={
+            "employee": salary_slip.employee,
+            "docstatus": 1,
+            "from_date": ["<=", salary_slip.end_date],
+        },
+        fields=["name"],
+        order_by="from_date desc",
+        limit=1,
+    )
+
+    if not assignments:
+        return None
+
+    return frappe.get_doc(
+        "Salary Structure Assignment",
+        assignments[0].name,
+    )
+
+
+def get_mauritius_fringe_housing_base(salary_slip):
+    """
+    Return current-period emoluments used to value
+    employer-owned housing.
+
+    Prescribed EOY bonus and the Fringe Benefit earning itself
+    are excluded.
+    """
+
+    total = 0.0
+
+    for row in salary_slip.get("earnings", []):
+        if row.salary_component == "Fringe Benefit":
+            continue
+
+        treatment = frappe.get_cached_value(
+            "Salary Component",
+            row.salary_component,
+            "custom_mauritius_csg_treatment",
+        )
+
+        if treatment == "Prescribed EOY Bonus":
+            continue
+
+        total += flt(row.amount)
+
+    return total
+
+
+def calculate_mauritius_fringe_non_housing(row, rules):
+    """
+    Calculate Company Car and Hotel fringe benefits.
+    """
+
+    benefit_type = (row.benefit_type or "").strip()
+    contribution = flt(row.employee_contribution or 0)
+
+    if contribution < 0:
+        frappe.throw(
+            "Fringe Benefit employee contribution cannot be negative."
+        )
+
+    if benefit_type == "Company Car":
+        car_cost = flt(row.car_cost)
+
+        if car_cost <= 0:
+            frappe.throw(
+                "Car Cost must be greater than zero "
+                "for a Company Car fringe benefit."
+            )
+
+        threshold_1 = flt(
+            rules.fringe_car_cost_threshold_1
+        )
+        threshold_2 = flt(
+            rules.fringe_car_cost_threshold_2
+        )
+        threshold_3 = flt(
+            rules.fringe_car_cost_threshold_3
+        )
+
+        if car_cost > threshold_3:
+            statutory_value = flt(
+                rules.fringe_car_over_8m_value
+            )
+            basis = (
+                f"Car cost Rs {car_cost:.2f} > "
+                f"Rs {threshold_3:.2f}"
+            )
+
+        elif car_cost > threshold_2:
+            statutory_value = flt(
+                rules.fringe_car_over_5m_to_8m_value
+            )
+            basis = (
+                f"Car cost Rs {car_cost:.2f}: "
+                f"over Rs {threshold_2:.2f} "
+                f"to Rs {threshold_3:.2f}"
+            )
+
+        elif car_cost > threshold_1:
+            statutory_value = flt(
+                rules.fringe_car_over_3m_to_5m_value
+            )
+            basis = (
+                f"Car cost Rs {car_cost:.2f}: "
+                f"over Rs {threshold_1:.2f} "
+                f"to Rs {threshold_2:.2f}"
+            )
+
+        elif row.car_is_electric:
+            statutory_value = flt(
+                rules.fringe_car_electric_value
+            )
+            basis = (
+                "Electric car costing not more than "
+                f"Rs {threshold_1:.2f}"
+            )
+
+        else:
+            engine_cc = int(row.car_engine_cc or 0)
+
+            if engine_cc <= 0:
+                frappe.throw(
+                    "Engine Capacity is required for a "
+                    "non-electric Company Car fringe benefit."
+                )
+
+            if engine_cc <= 1600:
+                statutory_value = flt(
+                    rules.fringe_car_up_to_1600cc_value
+                )
+                basis = "Car up to 1600cc"
+
+            elif engine_cc <= 2000:
+                statutory_value = flt(
+                    rules.fringe_car_1601_to_2000cc_value
+                )
+                basis = "Car 1601cc to 2000cc"
+
+            else:
+                statutory_value = flt(
+                    rules.fringe_car_above_2000cc_value
+                )
+                basis = "Car above 2000cc"
+
+        taxable_value = max(
+            0,
+            statutory_value - contribution,
+        )
+
+        return {
+            "statutory_value": statutory_value,
+            "employee_contribution": contribution,
+            "taxable_value": taxable_value,
+            "calculation_basis": basis,
+        }
+
+    if benefit_type == "Hotel Full Board & Lodging":
+        if contribution:
+            frappe.throw(
+                "Employee Contribution is only deductible from "
+                "car or housing fringe benefits."
+            )
+
+        status = (
+            row.hotel_full_board_status or ""
+        ).strip()
+
+        if status == "Single":
+            statutory_value = flt(
+                rules.fringe_hotel_full_board_single_value
+            )
+        elif status == "Married":
+            statutory_value = flt(
+                rules.fringe_hotel_full_board_married_value
+            )
+        else:
+            frappe.throw(
+                "Full Board Status must be Single or Married."
+            )
+
+        return {
+            "statutory_value": statutory_value,
+            "employee_contribution": 0,
+            "taxable_value": statutory_value,
+            "calculation_basis": (
+                f"Hotel full board and lodging - {status}"
+            ),
+        }
+
+    if benefit_type == "Hotel Accommodation":
+        if contribution:
+            frappe.throw(
+                "Employee Contribution is only deductible from "
+                "car or housing fringe benefits."
+            )
+
+        category = (
+            row.hotel_staff_category or ""
+        ).strip()
+
+        if category == "Managing/Supervisory":
+            statutory_value = flt(
+                rules.fringe_hotel_accommodation_management_value
+            )
+        elif category == "Other Staff":
+            statutory_value = flt(
+                rules.fringe_hotel_accommodation_other_value
+            )
+        else:
+            frappe.throw(
+                "Hotel Staff Category is required."
+            )
+
+        return {
+            "statutory_value": statutory_value,
+            "employee_contribution": 0,
+            "taxable_value": statutory_value,
+            "calculation_basis": (
+                f"Hotel accommodation - {category}"
+            ),
+        }
+
+    return None
+
+
+def calculate_mauritius_fringe_housing(
+    row,
+    rules,
+    housing_base,
+):
+    """
+    Calculate employer-owned or employer-rented housing benefit.
+    """
+
+    benefit_type = (row.benefit_type or "").strip()
+    contribution = flt(row.employee_contribution or 0)
+
+    if contribution < 0:
+        frappe.throw(
+            "Fringe Benefit employee contribution cannot be negative."
+        )
+
+    if benefit_type == "Employer-Owned Housing":
+        if row.housing_furnished:
+            percentage = flt(
+                rules.fringe_housing_owned_furnished_percent
+            )
+            furnishing = "Furnished"
+        else:
+            percentage = flt(
+                rules.fringe_housing_owned_unfurnished_percent
+            )
+            furnishing = "Unfurnished"
+
+        statutory_value = (
+            flt(housing_base) * percentage / 100
+        )
+
+        basis = (
+            f"{furnishing} employer-owned housing: "
+            f"{percentage}% of emoluments Rs "
+            f"{flt(housing_base):.2f}"
+        )
+
+    elif benefit_type == "Employer-Rented Housing":
+        statutory_value = flt(row.monthly_rent)
+
+        if statutory_value <= 0:
+            frappe.throw(
+                "Monthly Rent Paid by Employer must be "
+                "greater than zero."
+            )
+
+        basis = (
+            "Actual monthly rent paid by employer: "
+            f"Rs {statutory_value:.2f}"
+        )
+
+    else:
+        return None
+
+    taxable_value = max(
+        0,
+        statutory_value - contribution,
+    )
+
+    return {
+        "statutory_value": statutory_value,
+        "employee_contribution": contribution,
+        "taxable_value": taxable_value,
+        "calculation_basis": basis,
+    }
+
+
+def apply_mauritius_fringe_benefits(salary_slip):
+    """
+    Calculate recurring Mauritius fringe benefits from the
+    effective Salary Structure Assignment and snapshot them
+    onto the Salary Slip.
+    """
+
+    salary_slip.set(
+        "custom_mauritius_fringe_benefit_snapshot",
+        [],
+    )
+    salary_slip.custom_mauritius_fringe_benefit_total = 0
+
+    assignment = (
+        get_mauritius_fringe_benefit_assignment(
+            salary_slip
+        )
+    )
+
+    if (
+        not assignment
+        or not assignment.get(
+            "custom_mauritius_fringe_benefits"
+        )
+    ):
+        add_mauritius_csg_component(
+            salary_slip,
+            "Fringe Benefit",
+            0,
+            "earnings",
+        )
+
+        return {
+            "total": 0,
+            "rows": [],
+        }
+
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
+    )
+
+    precision = (
+        frappe.get_precision(
+            "Salary Detail",
+            "amount",
+        )
+        or 2
+    )
+
+    calculated_rows = []
+    non_housing_total = 0.0
+
+    for row in assignment.get(
+        "custom_mauritius_fringe_benefits",
+        [],
+    ):
+        if row.benefit_type in (
+            "Employer-Owned Housing",
+            "Employer-Rented Housing",
+        ):
+            continue
+
+        result = calculate_mauritius_fringe_non_housing(
+            row,
+            rules,
+        )
+
+        if result is None:
+            frappe.throw(
+                "Unsupported Mauritius Fringe Benefit Type: "
+                f"{row.benefit_type}"
+            )
+
+        result["row"] = row
+        calculated_rows.append(result)
+
+        non_housing_total += flt(
+            result["taxable_value"]
+        )
+
+    housing_base = (
+        get_mauritius_fringe_housing_base(
+            salary_slip
+        )
+        + non_housing_total
+    )
+
+    for row in assignment.get(
+        "custom_mauritius_fringe_benefits",
+        [],
+    ):
+        if row.benefit_type not in (
+            "Employer-Owned Housing",
+            "Employer-Rented Housing",
+        ):
+            continue
+
+        result = calculate_mauritius_fringe_housing(
+            row,
+            rules,
+            housing_base,
+        )
+
+        result["row"] = row
+        calculated_rows.append(result)
+
+    taxable_total = 0.0
+
+    for result in calculated_rows:
+        row = result["row"]
+
+        statutory_value = flt(
+            result["statutory_value"],
+            precision,
+        )
+        contribution = flt(
+            result["employee_contribution"],
+            precision,
+        )
+        taxable_value = flt(
+            result["taxable_value"],
+            precision,
+        )
+
+        taxable_total += taxable_value
+
+        salary_slip.append(
+            "custom_mauritius_fringe_benefit_snapshot",
+            {
+                "benefit_type": row.benefit_type,
+                "description": row.description,
+                "statutory_value": statutory_value,
+                "employee_contribution": contribution,
+                "taxable_value": taxable_value,
+                "calculation_basis": (
+                    result["calculation_basis"]
+                ),
+                "source_assignment": assignment.name,
+                "source_assignment_row": row.name,
+            },
+        )
+
+    taxable_total = flt(
+        taxable_total,
+        precision,
+    )
+
+    salary_slip.custom_mauritius_fringe_benefit_total = (
+        taxable_total
+    )
+
+    add_mauritius_csg_component(
+        salary_slip,
+        "Fringe Benefit",
+        taxable_total,
+        "earnings",
+    )
+
+    return {
+        "total": taxable_total,
+        "rows": calculated_rows,
+    }
 
 
 def get_mauritius_overtime_assignment(salary_slip):
