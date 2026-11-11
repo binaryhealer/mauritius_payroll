@@ -321,6 +321,84 @@ def ensure_default_statutory_rule_sets():
     doc.insert(ignore_permissions=True)
 
 
+
+DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027 = {
+    "name": "Mauritius Income Tax 2026-2027",
+    "effective_from": "2026-07-01",
+    "allow_tax_exemption": 1,
+    "slabs": [
+        {
+            "from_amount": 0,
+            "to_amount": 500000,
+            "percent_deduction": 0,
+        },
+        {
+            "from_amount": 500001,
+            "to_amount": 1000000,
+            "percent_deduction": 10,
+        },
+        {
+            "from_amount": 1000001,
+            "to_amount": 12000000,
+            "percent_deduction": 20,
+        },
+        {
+            "from_amount": 12000001,
+            "to_amount": 0,
+            "percent_deduction": 35,
+        },
+    ],
+}
+
+
+def ensure_default_income_tax_slab():
+    """
+    Seed the validated Mauritius Income Tax Slab for 2026-2027.
+
+    Existing slabs are intentionally left untouched so migrations never
+    overwrite live payroll configuration.
+    """
+
+    slab_name = DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027["name"]
+
+    if frappe.db.exists(
+        "Income Tax Slab",
+        slab_name,
+    ):
+        return
+
+    doc = frappe.get_doc(
+        {
+            "doctype": "Income Tax Slab",
+            "name": slab_name,
+            "effective_from": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "effective_from"
+                ]
+            ),
+            "allow_tax_exemption": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "allow_tax_exemption"
+                ]
+            ),
+        }
+    )
+
+    for slab in (
+        DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027["slabs"]
+    ):
+        doc.append(
+            "slabs",
+            slab,
+        )
+
+    doc.insert(ignore_permissions=True)
+
+    # Match the validated clean-site configuration:
+    # the statutory slab is created submitted and ready for use.
+    doc.submit()
+
+
 def setup_mauritius_payroll():
     """
     Ensure the standard Mauritius payroll configuration exists.
@@ -329,4 +407,5 @@ def setup_mauritius_payroll():
     ensure_statutory_salary_components()
     ensure_standard_salary_component_defaults()
     ensure_default_statutory_rule_sets()
+    ensure_default_income_tax_slab()
 
