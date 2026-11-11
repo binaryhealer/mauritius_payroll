@@ -39,6 +39,57 @@ frappe.ui.form.on("Mauritius Payroll Company Setup", {
         );
 
         frm.add_custom_button(
+            __("Ensure Income Tax Slab"),
+            async () => {
+                if (frm.is_dirty()) {
+                    await frm.save();
+                }
+
+                frappe.dom.freeze(
+                    __("Ensuring company Mauritius Income Tax Slab...")
+                );
+
+                try {
+                    const response = await frm.call(
+                        "ensure_company_income_tax_slab"
+                    );
+
+                    const result = response.message || {};
+
+                    frappe.show_alert(
+                        {
+                            message:
+                                result.status ||
+                                __("Income Tax Slab ready"),
+                            indicator: "green",
+                        },
+                        5
+                    );
+
+                    if (result.income_tax_slab) {
+                        frappe.msgprint({
+                            title: __("Income Tax Slab Ready"),
+                            indicator: "green",
+                            message: __(
+                                "Income Tax Slab: {0}",
+                                [
+                                    frappe.utils.escape_html(
+                                        result.income_tax_slab
+                                    ),
+                                ]
+                            ),
+                        });
+                    }
+
+                    await frm.reload_doc();
+                } finally {
+                    frappe.dom.unfreeze();
+                }
+            },
+            __("Mauritius Payroll")
+        );
+
+        frm.add_custom_button(
             __("Validate Payroll Setup"),
             async () => {
                 if (frm.is_dirty()) {

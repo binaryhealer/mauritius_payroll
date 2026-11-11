@@ -2,6 +2,10 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from mauritius_payroll.setup import (
+    DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027,
+)
+
 
 class MauritiusPayrollCompanySetup(Document):
     def validate(self):
@@ -200,12 +204,116 @@ class MauritiusPayrollCompanySetup(Document):
         # has no company account mapping. The readiness checker validates
         # those flags separately.
 
-        frappe.db.commit()
-
         return {
             "company": self.company,
             "status": "Account mappings applied",
         }
+
+    @frappe.whitelist()
+    def ensure_company_income_tax_slab(self):
+        """
+        Ensure a submitted company-specific Mauritius Income Tax Slab
+        exists in MUR.
+
+        Existing suitable slabs are intentionally reused and are never
+        overwritten.
+        """
+        from frappe.utils import getdate
+
+        check_date = getdate(
+            self.readiness_date
+            or DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                "effective_from"
+            ]
+        )
+
+        existing = frappe.db.get_value(
+            "Income Tax Slab",
+            {
+                "company": self.company,
+                "currency": "MUR",
+                "docstatus": 1,
+                "effective_from": ["<=", check_date],
+            },
+            "name",
+            order_by="effective_from desc",
+        )
+
+        if existing:
+            return {
+                "company": self.company,
+                "income_tax_slab": existing,
+                "status": "Existing company Income Tax Slab reused",
+                "created": False,
+            }
+
+        company_abbr = frappe.db.get_value(
+            "Company",
+            self.company,
+            "abbr",
+        )
+
+        if not company_abbr:
+            frappe.throw(
+                _("Company abbreviation is required.")
+            )
+
+        base_name = (
+            DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                "name"
+            ]
+        )
+
+        slab_name = f"{base_name} - {company_abbr}"
+
+        # If an unsubmitted/cancelled document already uses the preferred
+        # name, keep the operation non-destructive and choose another name.
+        if frappe.db.exists("Income Tax Slab", slab_name):
+            slab_name = f"{base_name} - {self.company}"
+
+        doc = frappe.get_doc({
+            "doctype": "Income Tax Slab",
+            "name": slab_name,
+            "company": self.company,
+            "currency": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "currency"
+                ]
+            ),
+            "effective_from": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "effective_from"
+                ]
+            ),
+            "allow_tax_exemption": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "allow_tax_exemption"
+                ]
+            ),
+        })
+
+        for slab in (
+            DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                "slabs"
+            ]
+        ):
+            doc.append(
+                "slabs",
+                slab,
+            )
+
+        doc.insert(ignore_permissions=True)
+        doc.submit()
+
+        frappe.db.commit()
+
+        return {
+            "company": self.company,
+            "income_tax_slab": doc.name,
+            "status": "Company Income Tax Slab created",
+            "created": True,
+        }
+
 
     @frappe.whitelist()
     def validate_payroll_setup(self):
@@ -315,10 +423,12 @@ class MauritiusPayrollCompanySetup(Document):
             ),
         )
 
-        # 6. Income Tax Slab
+        # 6. Company-specific Mauritius Income Tax Slab
         slab = frappe.db.get_value(
             "Income Tax Slab",
             {
+                "company": self.company,
+                "currency": "MUR",
                 "docstatus": 1,
                 "effective_from": ["<=", check_date],
             },
@@ -330,7 +440,10 @@ class MauritiusPayrollCompanySetup(Document):
             "income_tax_slab",
             "Income Tax Slab",
             bool(slab),
-            slab or "No submitted Income Tax Slab found",
+            slab or (
+                "No submitted MUR Income Tax Slab found "
+                f"for company {self.company}"
+            ),
         )
 
         # 7. Salary Component account mappings
