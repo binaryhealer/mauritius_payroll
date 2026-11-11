@@ -195,16 +195,10 @@ class MauritiusPayrollCompanySetup(Document):
                 liability_account=self.payroll_payable_account,
             )
 
-        # Fringe Benefit is taxable but non-cash and must not post
-        # separately to payroll accounting.
-        fringe = frappe.get_doc(
-            "Salary Component",
-            "Fringe Benefit",
-        )
-        fringe.do_not_include_in_total = 1
-        fringe.do_not_include_in_accounts = 1
-        fringe.is_tax_applicable = 1
-        fringe.save(ignore_permissions=True)
+        # Fringe Benefit is taxable but non-cash.
+        # Its statutory flags are seeded by setup.py and it intentionally
+        # has no company account mapping. The readiness checker validates
+        # those flags separately.
 
         frappe.db.commit()
 
