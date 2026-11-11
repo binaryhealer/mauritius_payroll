@@ -325,6 +325,7 @@ def ensure_default_statutory_rule_sets():
 DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027 = {
     "name": "Mauritius Income Tax 2026-2027",
     "effective_from": "2026-07-01",
+    "currency": "MUR",
     "allow_tax_exemption": 1,
     "slabs": [
         {
@@ -374,6 +375,11 @@ def ensure_default_income_tax_slab():
             "effective_from": (
                 DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
                     "effective_from"
+                ]
+            ),
+            "currency": (
+                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
+                    "currency"
                 ]
             ),
             "allow_tax_exemption": (
