@@ -4,6 +4,10 @@ import math
 import frappe
 from frappe.utils import add_days, add_years, flt, getdate, get_last_day
 
+from mauritius_payroll.payroll.previous_employment import (
+    get_previous_employment_opening,
+)
+
 from mauritius_payroll.payroll.statutory_rules import (
     get_mauritius_fsc_threshold as get_configured_mauritius_fsc_threshold,
     get_mauritius_reference_rate,
@@ -1774,16 +1778,24 @@ def get_current_mauritius_fsc_taxable_emoluments(salary_slip):
     }
 
 
+
 def get_previous_mauritius_fsc(salary_slip):
     """
-    Return Fair Share Contribution already deducted on previous
-    submitted Salary Slips in the current payroll period.
+    Get cumulative Mauritius FSC already deducted before the
+    current Salary Slip.
+
+    Includes FSC deducted by:
+    - the current employer on previous submitted Salary Slips; and
+    - the previous employer, where an FSC opening balance exists.
     """
+
+    opening = get_previous_employment_opening(salary_slip)
+    opening_fsc = flt(opening.fsc or 0)
 
     start_date = getdate(salary_slip.start_date)
 
     if start_date.month == 7:
-        return 0.0
+        return opening_fsc
 
     period_start = getdate(
         salary_slip.payroll_period.start_date
@@ -1794,13 +1806,19 @@ def get_previous_mauritius_fsc(salary_slip):
         -1,
     )
 
-    return salary_slip.get_salary_slip_details(
-        period_start,
-        previous_period_end,
-        parentfield="deductions",
-        salary_component="Fair Share Contribution",
+    current_employer_fsc = (
+        salary_slip.get_salary_slip_details(
+            period_start,
+            previous_period_end,
+            parentfield="deductions",
+            salary_component="Fair Share Contribution",
+        )
     )
 
+    return (
+        flt(current_employer_fsc)
+        + opening_fsc
+    )
 
 def calculate_mauritius_fsc_deduction(
     cumulative_chargeable_income,
@@ -2289,17 +2307,28 @@ def get_current_taxable_emoluments(salary_slip):
     )
 
 
+
 def get_previous_taxable_emoluments(salary_slip):
     """
-    Get taxable earnings from previous submitted Salary Slips
-    in the same payroll period.
+    Get cumulative taxable emoluments before the current Salary Slip.
+
+    Includes:
+    - taxable earnings from previous submitted Salary Slips with the
+      current employer; and
+    - certified previous-employer taxable emoluments brought forward
+      for the same Mauritius income year.
     """
+
+    opening = get_previous_employment_opening(salary_slip)
+    opening_taxable = flt(opening.taxable_emoluments or 0)
 
     start_date = getdate(salary_slip.start_date)
 
-    # July has no previous payroll period earnings.
+    # July has no previous Salary Slips in the current payroll period,
+    # but a mid-year joiner can still have previous-employer opening
+    # balances where applicable.
     if start_date.month == 7:
-        return 0.0
+        return opening_taxable
 
     period_start = getdate(
         salary_slip.payroll_period.start_date
@@ -2320,23 +2349,34 @@ def get_previous_taxable_emoluments(salary_slip):
         )
     )
 
-    return max(
+    current_employer_taxable = max(
         0,
         flt(previous_taxable)
         - flt(previous_transport_exempt),
     )
 
+    return (
+        current_employer_taxable
+        + opening_taxable
+    )
+
 
 def get_previous_paye(salary_slip, tax_component):
     """
-    Get PAYE already deducted in previous submitted Salary Slips.
+    Get cumulative PAYE already deducted before the current Salary Slip.
+
+    Includes PAYE deducted by:
+    - the current employer on previous submitted Salary Slips; and
+    - the previous employer, where a PAYE opening balance exists.
     """
+
+    opening = get_previous_employment_opening(salary_slip)
+    opening_paye = flt(opening.paye or 0)
 
     start_date = getdate(salary_slip.start_date)
 
-    # July has no previous PAYE.
     if start_date.month == 7:
-        return 0.0
+        return opening_paye
 
     period_start = getdate(
         salary_slip.payroll_period.start_date
@@ -2344,12 +2384,18 @@ def get_previous_paye(salary_slip, tax_component):
 
     previous_period_end = add_days(start_date, -1)
 
-    return salary_slip.get_tax_paid_in_period(
-        period_start,
-        previous_period_end,
-        tax_component,
+    current_employer_paye = (
+        salary_slip.get_tax_paid_in_period(
+            period_start,
+            previous_period_end,
+            tax_component,
+        )
     )
 
+    return (
+        flt(current_employer_paye)
+        + opening_paye
+    )
 
 def calculate_mauritius_cumulative_tax(
     taxable_emoluments,
@@ -2487,9 +2533,18 @@ def update_mauritius_income_tax_breakup(salary_slip, method=None):
         salary_slip.get("deductions_before_tax_calculation") or 0
     )
 
+    opening = get_previous_employment_opening(
+        salary_slip
+    )
+
+    previous_employer_taxable = flt(
+        opening.taxable_emoluments or 0
+    )
+
     annual_chargeable_income = max(
         0,
         total_earnings
+        + previous_employer_taxable
         - non_taxable_earnings
         - deductions_before_tax
         - annual_edf_relief,

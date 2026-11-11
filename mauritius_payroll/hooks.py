@@ -282,6 +282,12 @@ doc_events = {
             "mauritius_payroll.payroll.edf."
             "validate_edf_declaration"
         )
+    },
+    "Salary Structure Assignment": {
+        "validate": (
+            "mauritius_payroll.payroll.previous_employment."
+            "validate_salary_structure_assignment"
+        )
     }
 }
 
@@ -321,6 +327,19 @@ fixtures = [
                     "Salary Slip-custom_mauritius_overtime_public_holiday_overtime_amount",
                     "Salary Slip-custom_mauritius_overtime_total",
                     "Salary Structure Assignment-custom_mauritius_fringe_benefits",
+                    "Salary Structure Assignment-custom_mauritius_previous_employment_section",
+                    "Salary Structure Assignment-custom_mauritius_has_previous_employment",
+                    "Salary Structure Assignment-custom_mauritius_previous_employer",
+                    "Salary Structure Assignment-custom_mauritius_previous_employment_from",
+                    "Salary Structure Assignment-custom_mauritius_previous_employment_to",
+                    "Salary Structure Assignment-custom_mauritius_previous_cash_emoluments",
+                    "Salary Structure Assignment-custom_mauritius_previous_fringe_benefits",
+                    "Salary Structure Assignment-custom_mauritius_previous_other_taxable_emoluments",
+                    "Salary Structure Assignment-custom_mauritius_previous_taxable_emoluments_total",
+                    "Salary Structure Assignment-custom_mauritius_previous_paye_deducted",
+                    "Salary Structure Assignment-custom_mauritius_previous_fsc_deducted",
+                    "Salary Structure Assignment-custom_mauritius_previous_statement_reference",
+                    "Salary Structure Assignment-custom_mauritius_previous_statement_attachment",
                     "Salary Slip-custom_mauritius_fringe_benefit_snapshot",
                     "Salary Slip-custom_mauritius_fringe_benefit_total",
                     "Salary Slip-custom_mauritius_loan_fringe_benefits",
