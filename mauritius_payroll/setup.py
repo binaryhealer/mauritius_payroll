@@ -109,6 +109,7 @@ STATUTORY_SALARY_COMPONENTS = {
         "is_tax_applicable": 1,
         "depends_on_payment_days": 0,
         "do_not_include_in_total": 1,
+        "do_not_include_in_accounts": 1,
         "remove_if_zero_valued": 1,
         "custom_mauritius_nsf_base": 0,
         "custom_mauritius_hrdc_levy_base": 0,
