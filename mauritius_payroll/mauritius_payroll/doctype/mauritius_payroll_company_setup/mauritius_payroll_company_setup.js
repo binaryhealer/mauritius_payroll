@@ -1,0 +1,150 @@
+frappe.ui.form.on("Mauritius Payroll Company Setup", {
+    refresh(frm) {
+        if (frm.is_new()) {
+            return;
+        }
+
+        frm.add_custom_button(
+            __("Apply Account Mappings"),
+            async () => {
+                if (frm.is_dirty()) {
+                    await frm.save();
+                }
+
+                frappe.dom.freeze(
+                    __("Applying Mauritius payroll account mappings...")
+                );
+
+                try {
+                    const response = await frm.call(
+                        "apply_account_mappings"
+                    );
+
+                    frappe.show_alert(
+                        {
+                            message:
+                                response.message?.status ||
+                                __("Account mappings applied"),
+                            indicator: "green",
+                        },
+                        5
+                    );
+
+                    await frm.reload_doc();
+                } finally {
+                    frappe.dom.unfreeze();
+                }
+            },
+            __("Mauritius Payroll")
+        );
+
+        frm.add_custom_button(
+            __("Validate Payroll Setup"),
+            async () => {
+                if (frm.is_dirty()) {
+                    await frm.save();
+                }
+
+                frappe.dom.freeze(
+                    __("Validating Mauritius payroll setup...")
+                );
+
+                try {
+                    const response = await frm.call(
+                        "validate_payroll_setup"
+                    );
+
+                    const result = response.message;
+
+                    if (!result) {
+                        frappe.msgprint(
+                            __("No readiness result was returned.")
+                        );
+                        return;
+                    }
+
+                    const rows = (result.checks || [])
+                        .map((row) => {
+                            const status = row.passed
+                                ? __("PASS")
+                                : __("FAIL");
+
+                            const indicator = row.passed
+                                ? "green"
+                                : "red";
+
+                            return `
+                                <tr>
+                                    <td>
+                                        <span class="indicator-pill ${indicator}">
+                                            ${frappe.utils.escape_html(status)}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        ${frappe.utils.escape_html(
+                                            row.label || ""
+                                        )}
+                                    </td>
+                                    <td>
+                                        ${frappe.utils.escape_html(
+                                            row.detail || ""
+                                        )}
+                                    </td>
+                                </tr>
+                            `;
+                        })
+                        .join("");
+
+                    const summary = result.ready
+                        ? __(
+                              "Payroll setup is ready: {0}/{1} checks passed.",
+                              [result.passed, result.total]
+                          )
+                        : __(
+                              "Payroll setup is not ready: {0}/{1} checks passed.",
+                              [result.passed, result.total]
+                          );
+
+                    frappe.msgprint({
+                        title: result.ready
+                            ? __("Mauritius Payroll Ready")
+                            : __("Mauritius Payroll Setup Issues"),
+                        indicator: result.ready
+                            ? "green"
+                            : "orange",
+                        wide: true,
+                        message: `
+                            <p>
+                                <strong>
+                                    ${frappe.utils.escape_html(summary)}
+                                </strong>
+                            </p>
+                            <p>
+                                ${__(
+                                    "Readiness Date"
+                                )}: ${frappe.utils.escape_html(
+                                    result.readiness_date || ""
+                                )}
+                            </p>
+                            <table class="table table-bordered">
+                                <thead>
+                                    <tr>
+                                        <th>${__("Status")}</th>
+                                        <th>${__("Check")}</th>
+                                        <th>${__("Details")}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${rows}
+                                </tbody>
+                            </table>
+                        `,
+                    });
+                } finally {
+                    frappe.dom.unfreeze();
+                }
+            },
+            __("Mauritius Payroll")
+        );
+    },
+});
