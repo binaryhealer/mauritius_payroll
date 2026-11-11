@@ -8,6 +8,7 @@
   "company",
   "cost_center",
   "payroll_payable_account",
+  "readiness_date",
   "employee_deduction_section",
   "paye_payable_account",
   "csg_payable_account",
@@ -51,6 +52,14 @@
    "fieldtype": "Link",
    "label": "Payroll Payable Account",
    "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "readiness_date",
+   "fieldtype": "Date",
+   "label": "Readiness Date",
+   "default": "Today",
+   "description": "Date used to validate payroll readiness.",
    "reqd": 1
   },
   {

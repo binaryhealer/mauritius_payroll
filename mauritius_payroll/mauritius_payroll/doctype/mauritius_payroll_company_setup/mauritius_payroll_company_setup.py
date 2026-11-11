@@ -212,3 +212,437 @@ class MauritiusPayrollCompanySetup(Document):
             "company": self.company,
             "status": "Account mappings applied",
         }
+
+    @frappe.whitelist()
+    def validate_payroll_setup(self):
+        from frappe.utils import getdate
+
+        check_date = getdate(self.readiness_date)
+        checks = []
+
+        def add_check(key, label, passed, detail):
+            checks.append({
+                "key": key,
+                "label": label,
+                "passed": bool(passed),
+                "detail": detail,
+            })
+
+        company = frappe.get_doc(
+            "Company",
+            self.company,
+        )
+
+        # 1. Payroll Payable
+        add_check(
+            "payroll_payable",
+            "Payroll Payable Account",
+            (
+                company.default_payroll_payable_account
+                == self.payroll_payable_account
+            ),
+            (
+                company.default_payroll_payable_account
+                or "Not configured"
+            ),
+        )
+
+        # 2. Cost Center
+        add_check(
+            "cost_center",
+            "Payroll Cost Center",
+            company.cost_center == self.cost_center,
+            company.cost_center or "Not configured",
+        )
+
+        # 3. Fiscal Year
+        fiscal_year = None
+
+        try:
+            from erpnext.accounts.utils import get_fiscal_year
+
+            fiscal_year_data = get_fiscal_year(
+                check_date,
+                company=self.company,
+            )
+
+            if fiscal_year_data:
+                fiscal_year = fiscal_year_data[0]
+
+        except Exception:
+            fiscal_year = None
+
+        add_check(
+            "fiscal_year",
+            "Fiscal Year",
+            bool(fiscal_year),
+            fiscal_year or (
+                f"No Fiscal Year covers {check_date}"
+            ),
+        )
+
+        # 4. Payroll Period
+        payroll_period = frappe.db.get_value(
+            "Payroll Period",
+            {
+                "company": self.company,
+                "start_date": ["<=", check_date],
+                "end_date": [">=", check_date],
+            },
+            "name",
+        )
+
+        add_check(
+            "payroll_period",
+            "Payroll Period",
+            bool(payroll_period),
+            payroll_period or (
+                f"No Payroll Period covers {check_date}"
+            ),
+        )
+
+        # 5. Mauritius Statutory Rule Set
+        rule_set = frappe.db.get_value(
+            "Mauritius Statutory Rule Set",
+            {
+                "status": "Active",
+                "effective_from": ["<=", check_date],
+                "effective_to": [">=", check_date],
+            },
+            "name",
+        )
+
+        add_check(
+            "statutory_rule_set",
+            "Mauritius Statutory Rule Set",
+            bool(rule_set),
+            rule_set or (
+                f"No active rule set covers {check_date}"
+            ),
+        )
+
+        # 6. Income Tax Slab
+        slab = frappe.db.get_value(
+            "Income Tax Slab",
+            {
+                "docstatus": 1,
+                "effective_from": ["<=", check_date],
+            },
+            "name",
+            order_by="effective_from desc",
+        )
+
+        add_check(
+            "income_tax_slab",
+            "Income Tax Slab",
+            bool(slab),
+            slab or "No submitted Income Tax Slab found",
+        )
+
+        # 7. Salary Component account mappings
+        expected_mappings = {
+            "Basic": (
+                self.salary_expense_account,
+                self.payroll_payable_account,
+            ),
+            "PAYE": (
+                self.paye_payable_account,
+                self.paye_payable_account,
+            ),
+            "CSG Employee": (
+                self.csg_payable_account,
+                self.csg_payable_account,
+            ),
+            "CSG Employee - EOY Bonus": (
+                self.csg_payable_account,
+                self.csg_payable_account,
+            ),
+            "NSF Employee": (
+                self.nsf_payable_account,
+                self.nsf_payable_account,
+            ),
+            "Fair Share Contribution": (
+                self.fsc_payable_account,
+                self.fsc_payable_account,
+            ),
+            "CSG Employer": (
+                self.employer_csg_expense_account,
+                self.csg_payable_account,
+            ),
+            "CSG Employer - EOY Bonus": (
+                self.employer_csg_expense_account,
+                self.csg_payable_account,
+            ),
+            "NSF Employer": (
+                self.employer_nsf_expense_account,
+                self.nsf_payable_account,
+            ),
+            "HRDC Training Levy": (
+                self.hrdc_expense_account,
+                self.hrdc_payable_account,
+            ),
+            "PRGF Employer": (
+                self.prgf_expense_account,
+                self.prgf_payable_account,
+            ),
+            "Statutory EOY Bonus": (
+                self.eoy_bonus_expense_account,
+                self.payroll_payable_account,
+            ),
+            "Transport Allowance": (
+                self.transport_expense_account,
+                self.payroll_payable_account,
+            ),
+            "Overtime": (
+                self.overtime_expense_account,
+                self.payroll_payable_account,
+            ),
+        }
+
+        mapping_errors = []
+
+        for component_name, expected in expected_mappings.items():
+            if not frappe.db.exists(
+                "Salary Component",
+                component_name,
+            ):
+                mapping_errors.append(
+                    f"{component_name}: component missing"
+                )
+                continue
+
+            component = frappe.get_doc(
+                "Salary Component",
+                component_name,
+            )
+
+            row = None
+
+            for account_row in component.accounts:
+                if account_row.company == self.company:
+                    row = account_row
+                    break
+
+            if not row:
+                mapping_errors.append(
+                    f"{component_name}: company mapping missing"
+                )
+                continue
+
+            expected_account, expected_liability = expected
+
+            if row.account != expected_account:
+                mapping_errors.append(
+                    f"{component_name}: account={row.account}"
+                )
+
+            if row.liability_account != expected_liability:
+                mapping_errors.append(
+                    f"{component_name}: liability={row.liability_account}"
+                )
+
+        add_check(
+            "salary_component_accounts",
+            "Salary Component Account Mappings",
+            not mapping_errors,
+            (
+                "All statutory mappings are correct"
+                if not mapping_errors
+                else "; ".join(mapping_errors)
+            ),
+        )
+
+        # 8. Employee payroll prerequisites
+        active_employees = frappe.get_all(
+            "Employee",
+            filters={
+                "company": self.company,
+                "status": "Active",
+                "date_of_joining": ["<=", check_date],
+            },
+            fields=[
+                "name",
+                "employee_name",
+                "date_of_joining",
+                "relieving_date",
+            ],
+            order_by="name",
+        )
+
+        payroll_employees = [
+            employee
+            for employee in active_employees
+            if (
+                not employee.relieving_date
+                or getdate(employee.relieving_date) >= check_date
+            )
+        ]
+
+        # Holiday List Assignment
+        holiday_errors = []
+
+        for employee in payroll_employees:
+            assignment = frappe.db.get_value(
+                "Holiday List Assignment",
+                {
+                    "docstatus": 1,
+                    "applicable_for": "Employee",
+                    "assigned_to": employee.name,
+                    "from_date": ["<=", check_date],
+                },
+                [
+                    "name",
+                    "holiday_list",
+                    "from_date",
+                ],
+                as_dict=True,
+                order_by="from_date desc",
+            )
+
+            # Accept a company-level Holiday List Assignment too.
+            if not assignment:
+                assignment = frappe.db.get_value(
+                    "Holiday List Assignment",
+                    {
+                        "docstatus": 1,
+                        "applicable_for": "Company",
+                        "assigned_to": self.company,
+                        "from_date": ["<=", check_date],
+                    },
+                    [
+                        "name",
+                        "holiday_list",
+                        "from_date",
+                    ],
+                    as_dict=True,
+                    order_by="from_date desc",
+                )
+
+            if not assignment:
+                holiday_errors.append(
+                    f"{employee.name}: no Holiday List Assignment"
+                )
+                continue
+
+            holiday_list = frappe.get_doc(
+                "Holiday List",
+                assignment.holiday_list,
+            )
+
+            if (
+                holiday_list.from_date
+                and getdate(holiday_list.from_date) > check_date
+            ):
+                holiday_errors.append(
+                    f"{employee.name}: Holiday List starts after readiness date"
+                )
+                continue
+
+            if (
+                holiday_list.to_date
+                and getdate(holiday_list.to_date) < check_date
+            ):
+                holiday_errors.append(
+                    f"{employee.name}: Holiday List ended before readiness date"
+                )
+
+        add_check(
+            "employee_holiday_lists",
+            "Employee Holiday List Assignments",
+            not holiday_errors,
+            (
+                f"{len(payroll_employees)} payroll employee(s) covered"
+                if not holiday_errors
+                else "; ".join(holiday_errors)
+            ),
+        )
+
+        # Salary Structure Assignment
+        salary_structure_errors = []
+
+        for employee in payroll_employees:
+            assignment = frappe.db.get_value(
+                "Salary Structure Assignment",
+                {
+                    "docstatus": 1,
+                    "employee": employee.name,
+                    "company": self.company,
+                    "from_date": ["<=", check_date],
+                },
+                [
+                    "name",
+                    "salary_structure",
+                    "from_date",
+                ],
+                as_dict=True,
+                order_by="from_date desc",
+            )
+
+            if not assignment:
+                salary_structure_errors.append(
+                    f"{employee.name}: no Salary Structure Assignment"
+                )
+                continue
+
+            structure_docstatus = frappe.db.get_value(
+                "Salary Structure",
+                assignment.salary_structure,
+                "docstatus",
+            )
+
+            if structure_docstatus != 1:
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure "
+                    f"{assignment.salary_structure} is not submitted"
+                )
+
+        add_check(
+            "employee_salary_structures",
+            "Employee Salary Structure Assignments",
+            not salary_structure_errors,
+            (
+                f"{len(payroll_employees)} payroll employee(s) covered"
+                if not salary_structure_errors
+                else "; ".join(salary_structure_errors)
+            ),
+        )
+
+
+        # 8. Fringe Benefit
+        fringe = frappe.get_doc(
+            "Salary Component",
+            "Fringe Benefit",
+        )
+
+        fringe_ok = bool(
+            fringe.is_tax_applicable
+            and fringe.do_not_include_in_total
+            and fringe.do_not_include_in_accounts
+        )
+
+        add_check(
+            "fringe_benefit",
+            "Fringe Benefit Accounting",
+            fringe_ok,
+            (
+                "Taxable non-cash earning correctly excluded "
+                "from payroll accounting"
+                if fringe_ok
+                else "Fringe Benefit flags need correction"
+            ),
+        )
+
+        passed_count = sum(
+            1 for row in checks
+            if row["passed"]
+        )
+
+        return {
+            "company": self.company,
+            "readiness_date": str(check_date),
+            "ready": passed_count == len(checks),
+            "passed": passed_count,
+            "total": len(checks),
+            "checks": checks,
+        }
+
