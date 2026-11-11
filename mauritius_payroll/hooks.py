@@ -332,8 +332,8 @@ fixtures = [
 
 
 
-after_sync = "mauritius_payroll.setup.ensure_statutory_salary_components"
-after_migrate = "mauritius_payroll.setup.ensure_statutory_salary_components"
+after_sync = "mauritius_payroll.setup.setup_mauritius_payroll"
+after_migrate = "mauritius_payroll.setup.setup_mauritius_payroll"
 
 
 # Desktop / Apps Screen

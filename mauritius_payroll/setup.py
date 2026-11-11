@@ -118,6 +118,41 @@ STATUTORY_SALARY_COMPONENTS = {
 }
 
 
+STANDARD_SALARY_COMPONENT_DEFAULTS = {
+    "Basic": {
+        "custom_mauritius_csg_treatment": "Regular Remuneration",
+        "custom_mauritius_nsf_base": 1,
+        "custom_mauritius_hrdc_levy_base": 1,
+        "custom_mauritius_prgf_base": 1,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 1,
+    },
+}
+
+
+def ensure_standard_salary_component_defaults():
+    """
+    Apply Mauritius statutory treatment flags to standard ERPNext
+    Salary Components without changing their company account mappings.
+    """
+
+    for component_name, values in STANDARD_SALARY_COMPONENT_DEFAULTS.items():
+        if not frappe.db.exists("Salary Component", component_name):
+            continue
+
+        doc = frappe.get_doc("Salary Component", component_name)
+
+        changed = False
+
+        for fieldname, value in values.items():
+            if doc.get(fieldname) != value:
+                doc.set(fieldname, value)
+                changed = True
+
+        if changed:
+            doc.save(ignore_permissions=True)
+
+
+
 def ensure_statutory_salary_components():
     """Create or update Mauritius statutory Salary Components.
 
@@ -146,3 +181,151 @@ def ensure_statutory_salary_components():
                 }
             )
             doc.insert(ignore_permissions=True)
+
+DEFAULT_MAURITIUS_RULE_SET_2026_2027 = {
+    "rule_set_name": "Mauritius 2026-2027",
+    "status": "Active",
+    "effective_from": "2026-07-01",
+    "effective_to": "2027-06-30",
+    "source_reference": (
+        "Income Tax Regulations 1996, Regulation 3A, "
+        "Second Schedule; amended by GN No. 95 of 2025"
+    ),
+    "source_url": (
+        "https://www.mra.mu/download/"
+        "ITaxRegulationsGN78of1996.pdf"
+    ),
+    "notes": (
+        "Initial rule set created from the validated "
+        "Mauritius Payroll calculation engine."
+    ),
+    "paye_periods": 13,
+    "csg_threshold": 50000,
+    "csg_employee_lower_rate": 1.5,
+    "csg_employee_upper_rate": 3.0,
+    "csg_employer_lower_rate": 3.0,
+    "csg_employer_upper_rate": 6.0,
+    "nsf_minimum_base": 4580,
+    "nsf_maximum_base": 29710,
+    "nsf_employee_rate": 1.0,
+    "nsf_employer_rate": 2.5,
+    "nsf_minimum_age": 18,
+    "nsf_retirement_age": 65,
+    "prgf_rate": 4.5,
+    "prgf_monthly_basic_ceiling": 200000,
+    "prgf_minimum_age": 16,
+    "hrdc_rate": 1.5,
+    "hrdc_minimum_age": 18,
+    "hrdc_final_retirement_age": 70,
+    "fsc_rate": 15.0,
+    "eoy_workers_rights_basic_threshold": 100000,
+    "transport_private_car_basic_percent": 25.0,
+    "transport_private_car_max_exemption": 20000,
+    "overtime_general_hourly_divisor": 195,
+    "overtime_garde_malade_hourly_divisor": 312,
+    "overtime_weekday_multiplier": 1.5,
+    "overtime_public_holiday_normal_multiplier": 2.0,
+    "overtime_public_holiday_overtime_multiplier": 3.0,
+    "fringe_car_cost_threshold_1": 3000000,
+    "fringe_car_cost_threshold_2": 5000000,
+    "fringe_car_cost_threshold_3": 8000000,
+    "fringe_car_up_to_1600cc_value": 12000,
+    "fringe_car_1601_to_2000cc_value": 13500,
+    "fringe_car_above_2000cc_value": 13500,
+    "fringe_car_electric_value": 13500,
+    "fringe_car_over_3m_to_5m_value": 25000,
+    "fringe_car_over_5m_to_8m_value": 35000,
+    "fringe_car_over_8m_value": 50000,
+    "fringe_housing_owned_unfurnished_percent": 10.0,
+    "fringe_housing_owned_furnished_percent": 15.0,
+    "fringe_hotel_full_board_single_value": 11500,
+    "fringe_hotel_full_board_married_value": 15700,
+    "fringe_hotel_accommodation_management_value": 4400,
+    "fringe_hotel_accommodation_other_value": 2200,
+    "fringe_loan_repo_margin_percent": 2.0,
+}
+
+
+DEFAULT_MAURITIUS_FSC_THRESHOLDS_2026_2027 = [
+    (1, 923077),
+    (2, 1846154),
+    (3, 2769231),
+    (4, 3692308),
+    (5, 4615385),
+    (6, 5538562),
+    (7, 6461538),
+    (8, 7384615),
+    (9, 8307692),
+    (10, 9230769),
+    (11, 10153846),
+    (12, 11076923),
+    (13, 12000000),
+]
+
+
+DEFAULT_MAURITIUS_REFERENCE_RATES_2026_2027 = [
+    {
+        "effective_from": "2026-05-20",
+        "reference_rate_percent": 4.75,
+        "source_reference": (
+            "Bank of Mauritius Key Rate - 20 May 2026"
+        ),
+        "source_url": "https://www.bom.mu/repo-rate",
+    }
+]
+
+
+def ensure_default_statutory_rule_sets():
+    """
+    Seed the validated Mauritius 2026-2027 statutory rule set.
+
+    Existing rule sets are intentionally left untouched so that
+    future migrations never overwrite live statutory configuration.
+    """
+
+    rule_set_name = "Mauritius 2026-2027"
+
+    if frappe.db.exists(
+        "Mauritius Statutory Rule Set",
+        rule_set_name,
+    ):
+        return
+
+    doc = frappe.get_doc(
+        {
+            "doctype": "Mauritius Statutory Rule Set",
+            **DEFAULT_MAURITIUS_RULE_SET_2026_2027,
+        }
+    )
+
+    for period_number, threshold_amount in (
+        DEFAULT_MAURITIUS_FSC_THRESHOLDS_2026_2027
+    ):
+        doc.append(
+            "fsc_thresholds",
+            {
+                "period_number": period_number,
+                "threshold_amount": threshold_amount,
+            },
+        )
+
+    for reference_rate in (
+        DEFAULT_MAURITIUS_REFERENCE_RATES_2026_2027
+    ):
+        doc.append(
+            "fringe_loan_reference_rates",
+            reference_rate,
+        )
+
+    doc.insert(ignore_permissions=True)
+
+
+def setup_mauritius_payroll():
+    """
+    Ensure the standard Mauritius payroll configuration exists.
+    """
+
+    ensure_statutory_salary_components()
+    ensure_standard_salary_component_defaults()
+    ensure_default_statutory_rule_sets()
+
