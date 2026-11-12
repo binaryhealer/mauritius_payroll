@@ -20,14 +20,86 @@ def get_mauritius_income_year_bounds(value):
     )
 
 
+def apply_mauritius_leave_encashment_rate(doc):
+    """
+    Set the standard Mauritius leave encashment daily rate.
+
+    For the standard monthly Mauritius structure where Basic equals
+    Salary Structure Assignment base, the normal daily wage used for
+    leave encashment is base / 26.
+
+    Custom salary structures are left untouched so employers can use
+    the standard HRMS manual override when their remuneration structure
+    requires a different basis.
+    """
+
+    if (
+        not doc.company
+        or not doc.salary_structure
+        or not flt(doc.base or 0)
+    ):
+        return
+
+    country = frappe.get_cached_value(
+        "Company",
+        doc.company,
+        "country",
+    )
+
+    if country != "Mauritius":
+        return
+
+    structure = frappe.get_doc(
+        "Salary Structure",
+        doc.salary_structure,
+    )
+
+    if structure.payroll_frequency != "Monthly":
+        return
+
+    basic_row = next(
+        (
+            row
+            for row in structure.earnings
+            if row.salary_component == "Basic"
+        ),
+        None,
+    )
+
+    if not basic_row:
+        return
+
+    formula = (
+        (basic_row.formula or "")
+        .replace(" ", "")
+        .lower()
+    )
+
+    basic_equals_base = (
+        basic_row.amount_based_on_formula
+        and formula in {
+            "base",
+            "base*1",
+            "1*base",
+        }
+    )
+
+    if not basic_equals_base:
+        return
+
+    doc.leave_encashment_amount_per_day = flt(
+        flt(doc.base) / 26,
+        2,
+    )
+
+
 def validate_salary_structure_assignment(doc, method=None):
     """
-    Validate and calculate Previous Employment / PAYE Opening Balance.
-
-    Previous-employer figures are informational opening balances for
-    cumulative Mauritius PAYE/FSC only. They do not create payroll
-    earnings, deductions, employer contributions, or GL entries.
+    Validate Mauritius Salary Structure Assignment configuration,
+    including leave encashment rate and previous-employment opening.
     """
+
+    apply_mauritius_leave_encashment_rate(doc)
     if not doc.get("custom_mauritius_has_previous_employment"):
         doc.custom_mauritius_previous_taxable_emoluments_total = 0
         return

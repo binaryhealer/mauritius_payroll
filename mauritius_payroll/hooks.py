@@ -285,6 +285,16 @@ doc_events = {
             "release_mauritius_overtime_requests"
         ),
     },
+    "Leave Encashment": {
+        "on_submit": (
+            "mauritius_payroll.payroll.leave_encashment."
+            "sync_additional_salary_link"
+        ),
+        "before_cancel": (
+            "mauritius_payroll.payroll.leave_encashment."
+            "prepare_leave_encashment_cancel"
+        ),
+    },
     "Employee Tax Exemption Declaration": {
         "validate": (
             "mauritius_payroll.payroll.edf."

@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.utils import flt
 from frappe.model.document import Document
 
 from mauritius_payroll.setup import (
@@ -429,6 +430,142 @@ class MauritiusPayrollCompanySetup(Document):
 
         return None
 
+    def ensure_leave_encashment_setup(self):
+        """
+        Ensure the standard HRMS Leave Encashment component is suitable
+        for Mauritius payroll and complete missing earning-component
+        mappings on encashable Leave Types.
+        """
+
+        component_name = "Leave Encashment"
+
+        if not frappe.db.exists(
+            "Salary Component",
+            component_name,
+        ):
+            frappe.throw(
+                _(
+                    "Standard Salary Component {0} does not exist."
+                ).format(component_name)
+            )
+
+        frappe.db.set_value(
+            "Salary Component",
+            component_name,
+            {
+                "type": "Earning",
+                "is_tax_applicable": 1,
+                "depends_on_payment_days": 0,
+                "do_not_include_in_total": 0,
+                "statistical_component": 0,
+                "custom_mauritius_csg_treatment": "",
+                "custom_mauritius_nsf_base": 0,
+                "custom_mauritius_hrdc_levy_base": 0,
+                "custom_mauritius_prgf_base": 0,
+                "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+            },
+            update_modified=False,
+        )
+
+        updated_leave_types = []
+
+        leave_types = frappe.get_all(
+            "Leave Type",
+            filters={
+                "allow_encashment": 1,
+            },
+            fields=[
+                "name",
+                "earning_component",
+            ],
+        )
+
+        for leave_type in leave_types:
+            if leave_type.earning_component:
+                continue
+
+            frappe.db.set_value(
+                "Leave Type",
+                leave_type.name,
+                "earning_component",
+                component_name,
+                update_modified=False,
+            )
+
+            updated_leave_types.append(
+                leave_type.name
+            )
+
+        return {
+            "salary_component": component_name,
+            "leave_types_updated": updated_leave_types,
+        }
+
+
+    def backfill_leave_encashment_rates(self):
+        """
+        Populate missing leave encashment daily rates on submitted
+        Mauritius Salary Structure Assignments.
+
+        Existing non-zero values are preserved.
+        """
+
+        from mauritius_payroll.payroll.previous_employment import (
+            apply_mauritius_leave_encashment_rate,
+        )
+
+        assignments = frappe.get_all(
+            "Salary Structure Assignment",
+            filters={
+                "company": self.company,
+                "docstatus": 1,
+                "leave_encashment_amount_per_day": ["in", [0, None]],
+            },
+            pluck="name",
+        )
+
+        updated = []
+
+        for assignment_name in assignments:
+            assignment = frappe.get_doc(
+                "Salary Structure Assignment",
+                assignment_name,
+            )
+
+            original_rate = flt(
+                assignment.leave_encashment_amount_per_day
+                or 0
+            )
+
+            apply_mauritius_leave_encashment_rate(
+                assignment
+            )
+
+            new_rate = flt(
+                assignment.leave_encashment_amount_per_day
+                or 0
+            )
+
+            if new_rate <= 0 or new_rate == original_rate:
+                continue
+
+            frappe.db.set_value(
+                "Salary Structure Assignment",
+                assignment.name,
+                "leave_encashment_amount_per_day",
+                new_rate,
+                update_modified=False,
+            )
+
+            updated.append({
+                "salary_structure_assignment": assignment.name,
+                "employee": assignment.employee,
+                "rate": new_rate,
+            })
+
+        return updated
+
+
     def ensure_company_salary_structure(
         self,
         rule_set,
@@ -546,6 +683,14 @@ class MauritiusPayrollCompanySetup(Document):
             self.ensure_company_income_tax_slab()
         )
 
+        leave_encashment_result = (
+            self.ensure_leave_encashment_setup()
+        )
+
+        leave_encashment_rates_updated = (
+            self.backfill_leave_encashment_rates()
+        )
+
         salary_structure_result = (
             self.ensure_company_salary_structure(
                 rule_set
@@ -566,6 +711,19 @@ class MauritiusPayrollCompanySetup(Document):
             ),
             "income_tax_slab_created": (
                 slab_result["created"]
+            ),
+            "leave_encashment_component": (
+                leave_encashment_result[
+                    "salary_component"
+                ]
+            ),
+            "leave_types_updated": (
+                leave_encashment_result[
+                    "leave_types_updated"
+                ]
+            ),
+            "leave_encashment_rates_updated": (
+                leave_encashment_rates_updated
             ),
             "salary_structure": (
                 salary_structure_result["salary_structure"]
