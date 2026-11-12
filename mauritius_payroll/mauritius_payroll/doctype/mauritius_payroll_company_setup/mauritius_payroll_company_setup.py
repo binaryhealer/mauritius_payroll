@@ -577,6 +577,55 @@ class MauritiusPayrollCompanySetup(Document):
         )
 
         if existing:
+            structure = frappe.get_doc(
+                "Salary Structure",
+                existing,
+            )
+
+            basic_row = next(
+                (
+                    row
+                    for row in structure.earnings
+                    if row.salary_component == "Basic"
+                ),
+                None,
+            )
+
+            if not basic_row:
+                frappe.throw(
+                    _(
+                        "Salary Structure {0} is missing the Basic earning row."
+                    ).format(existing)
+                )
+
+            needs_update = False
+
+            if not basic_row.amount_based_on_formula:
+                basic_row.amount_based_on_formula = 1
+                needs_update = True
+
+            if basic_row.formula != "base * 1":
+                basic_row.formula = "base * 1"
+                needs_update = True
+
+            if not basic_row.depends_on_payment_days:
+                basic_row.depends_on_payment_days = 1
+                needs_update = True
+
+            if needs_update:
+                if structure.docstatus == 1:
+                    frappe.db.set_value(
+                        "Salary Detail",
+                        basic_row.name,
+                        {
+                            "amount_based_on_formula": 1,
+                            "formula": "base * 1",
+                            "depends_on_payment_days": 1,
+                        },
+                    )
+                else:
+                    structure.save(ignore_permissions=True)
+
             return {
                 "salary_structure": existing,
                 "created": False,
