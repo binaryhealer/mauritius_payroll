@@ -275,7 +275,15 @@ doc_events = {
         "validate": (
             "mauritius_payroll.payroll.salary_slip."
             "update_mauritius_income_tax_breakup"
-        )
+        ),
+        "on_submit": (
+            "mauritius_payroll.payroll.salary_slip."
+            "process_mauritius_overtime_requests"
+        ),
+        "on_cancel": (
+            "mauritius_payroll.payroll.salary_slip."
+            "release_mauritius_overtime_requests"
+        ),
     },
     "Employee Tax Exemption Declaration": {
         "validate": (
@@ -310,6 +318,7 @@ fixtures = [
                     "Salary Component-custom_mauritius_prgf_base",
                     "Salary Component-custom_mauritius_eoy_bonus_qualifying_earning",
                     "Salary Component-custom_mauritius_transport_treatment",
+                    "Salary Slip-custom_mauritius_overtime_request_names",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
                     "Salary Structure Assignment-custom_mauritius_private_car_registration",
                     "Salary Slip-custom_mauritius_transport_allowance_total",

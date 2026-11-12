@@ -1,0 +1,299 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:OTR-{YYYY}-{#####}",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_section",
+  "employee",
+  "employee_name",
+  "company",
+  "overtime_date",
+  "status",
+  "time_section",
+  "from_time",
+  "to_time",
+  "break_minutes",
+  "requested_hours",
+  "classification_section",
+  "holiday_list",
+  "day_classification",
+  "holiday_description",
+  "payroll_treatment",
+  "public_holiday_normal_hours",
+  "public_holiday_overtime_hours",
+  "request_section",
+  "reason",
+  "proof",
+  "approval_section",
+  "approved_hours",
+  "approved_weekday_hours",
+  "approved_public_holiday_normal_hours",
+  "approved_public_holiday_overtime_hours",
+  "approved_by",
+  "approved_on",
+  "rejection_reason",
+  "payroll_section",
+  "salary_slip",
+  "processed_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_section",
+   "fieldtype": "Section Break",
+   "label": "Employee"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "overtime_date",
+   "fieldtype": "Date",
+   "label": "Overtime Date",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected\nCancelled\nProcessed",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "time_section",
+   "fieldtype": "Section Break",
+   "label": "Overtime Hours"
+  },
+  {
+   "fieldname": "from_time",
+   "fieldtype": "Time",
+   "label": "From Time",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_time",
+   "fieldtype": "Time",
+   "label": "To Time",
+   "reqd": 1
+  },
+  {
+   "fieldname": "break_minutes",
+   "fieldtype": "Int",
+   "label": "Break Minutes",
+   "default": "0"
+  },
+  {
+   "fieldname": "requested_hours",
+   "fieldtype": "Float",
+   "label": "Requested Hours",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "classification_section",
+   "fieldtype": "Section Break",
+   "label": "Day Classification"
+  },
+  {
+   "fieldname": "holiday_list",
+   "fieldtype": "Link",
+   "label": "Holiday List",
+   "options": "Holiday List",
+   "read_only": 1
+  },
+  {
+   "fieldname": "day_classification",
+   "fieldtype": "Select",
+   "label": "Day Classification",
+   "options": "Normal Working Day\nWeekly Rest Day\nPublic Holiday",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holiday_description",
+   "fieldtype": "Data",
+   "label": "Holiday Description",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_treatment",
+   "fieldtype": "Select",
+   "label": "Payroll Treatment",
+   "options": "Weekday Overtime\nPublic Holiday Split\nManual Review",
+   "read_only": 1
+  },
+  {
+   "fieldname": "public_holiday_normal_hours",
+   "fieldtype": "Float",
+   "label": "Public Holiday Normal Hours",
+   "precision": "2",
+   "depends_on": "eval:doc.day_classification=='Public Holiday'"
+  },
+  {
+   "fieldname": "public_holiday_overtime_hours",
+   "fieldtype": "Float",
+   "label": "Public Holiday Overtime Hours",
+   "precision": "2",
+   "depends_on": "eval:doc.day_classification=='Public Holiday'"
+  },
+  {
+   "fieldname": "request_section",
+   "fieldtype": "Section Break",
+   "label": "Request"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "proof",
+   "fieldtype": "Attach",
+   "label": "Proof / Attachment"
+  },
+  {
+   "fieldname": "approval_section",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "approved_hours",
+   "fieldtype": "Float",
+   "label": "Approved Hours",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "approved_weekday_hours",
+   "fieldtype": "Float",
+   "label": "Approved Weekday Overtime Hours",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "approved_public_holiday_normal_hours",
+   "fieldtype": "Float",
+   "label": "Approved Public Holiday Normal Hours",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "approved_public_holiday_overtime_hours",
+   "fieldtype": "Float",
+   "label": "Approved Public Holiday Overtime Hours",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejection_reason",
+   "fieldtype": "Small Text",
+   "label": "Rejection Reason",
+   "read_only": 1,
+   "depends_on": "eval:doc.status=='Rejected'"
+  },
+  {
+   "fieldname": "payroll_section",
+   "fieldtype": "Section Break",
+   "label": "Payroll Processing"
+  },
+  {
+   "fieldname": "salary_slip",
+   "fieldtype": "Link",
+   "label": "Salary Slip",
+   "options": "Salary Slip",
+   "read_only": 1
+  },
+  {
+   "fieldname": "processed_on",
+   "fieldtype": "Datetime",
+   "label": "Processed On",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "module": "Mauritius Payroll",
+ "name": "Mauritius Overtime Request",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 1,
+   "read": 1,
+   "report": 0,
+   "role": "HR User",
+   "share": 0,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

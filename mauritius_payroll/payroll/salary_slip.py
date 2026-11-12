@@ -2,6 +2,7 @@
 import math
 
 import frappe
+from frappe import _
 from frappe.utils import add_days, add_years, flt, getdate, get_last_day
 
 from mauritius_payroll.payroll.previous_employment import (
@@ -33,6 +34,11 @@ def apply_regional_deductions(salary_slip):
         return
 
     start_date = getdate(salary_slip.start_date)
+
+    # Load approved Overtime Requests before calculating statutory
+    # overtime. If no approved requests exist, manually entered Salary
+    # Slip overtime hours remain untouched as a fallback.
+    load_approved_overtime_requests(salary_slip)
 
     # Calculate Mauritius statutory overtime before contribution,
     # FSC and PAYE bases are determined.
@@ -1303,6 +1309,321 @@ def apply_mauritius_fringe_benefits(salary_slip):
         "rows": calculated_rows,
         "loan_rows": loan_result["rows"],
     }
+
+
+def get_approved_overtime_requests(salary_slip):
+    """
+    Return approved, unprocessed Mauritius Overtime Requests falling
+    inside this Salary Slip period.
+    """
+
+    if (
+        not salary_slip.employee
+        or not salary_slip.start_date
+        or not salary_slip.end_date
+    ):
+        return []
+
+    return frappe.get_all(
+        "Mauritius Overtime Request",
+        filters={
+            "employee": salary_slip.employee,
+            "company": salary_slip.company,
+            "status": "Approved",
+            "overtime_date": [
+                "between",
+                [
+                    getdate(salary_slip.start_date),
+                    getdate(salary_slip.end_date),
+                ],
+            ],
+        },
+        fields=[
+            "name",
+            "overtime_date",
+            "approved_hours",
+            "approved_weekday_hours",
+            "approved_public_holiday_normal_hours",
+            "approved_public_holiday_overtime_hours",
+        ],
+        order_by="overtime_date asc, name asc",
+    )
+
+
+def load_approved_overtime_requests(salary_slip):
+    """
+    Aggregate approved Mauritius Overtime Requests into the existing
+    Salary Slip overtime hour fields.
+
+    Manual Salary Slip overtime entry remains available when there are
+    no approved requests for the period.
+    """
+
+    snapshot_names = [
+        value.strip()
+        for value in (
+            salary_slip.get(
+                "custom_mauritius_overtime_request_names"
+            )
+            or ""
+        ).splitlines()
+        if value.strip()
+    ]
+
+    # During submission, the draft snapshot becomes authoritative.
+    # Do not silently rebuild or clear it if an approval changed after
+    # the Salary Slip was calculated.
+    if salary_slip.docstatus == 1 and snapshot_names:
+        requests = frappe.get_all(
+            "Mauritius Overtime Request",
+            filters={
+                "name": ["in", snapshot_names],
+                "employee": salary_slip.employee,
+                "company": salary_slip.company,
+                "status": "Approved",
+                "overtime_date": [
+                    "between",
+                    [
+                        getdate(salary_slip.start_date),
+                        getdate(salary_slip.end_date),
+                    ],
+                ],
+            },
+            fields=[
+                "name",
+                "overtime_date",
+                "approved_hours",
+                "approved_weekday_hours",
+                "approved_public_holiday_normal_hours",
+                "approved_public_holiday_overtime_hours",
+            ],
+            order_by="overtime_date asc, name asc",
+        )
+
+        valid_names = {
+            row.name
+            for row in requests
+        }
+
+        missing_requests = sorted(
+            set(snapshot_names) - valid_names
+        )
+
+        if missing_requests:
+            frappe.throw(
+                _(
+                    "Salary Slip cannot be submitted because the "
+                    "following Overtime Requests are no longer "
+                    "Approved or no longer match this payroll period: "
+                    "{0}"
+                ).format(
+                    ", ".join(missing_requests)
+                )
+            )
+
+    else:
+        requests = get_approved_overtime_requests(
+            salary_slip
+        )
+
+    if not requests:
+        salary_slip._mauritius_overtime_request_names = []
+        salary_slip.custom_mauritius_overtime_request_names = ""
+        return {
+            "request_count": 0,
+            "weekday_hours": flt(
+                salary_slip.get(
+                    "custom_mauritius_overtime_weekday_hours"
+                )
+                or 0
+            ),
+            "public_holiday_normal_hours": flt(
+                salary_slip.get(
+                    "custom_mauritius_overtime_public_holiday_normal_hours"
+                )
+                or 0
+            ),
+            "public_holiday_overtime_hours": flt(
+                salary_slip.get(
+                    "custom_mauritius_overtime_public_holiday_overtime_hours"
+                )
+                or 0
+            ),
+        }
+
+    weekday_hours = sum(
+        flt(row.approved_weekday_hours or 0)
+        for row in requests
+    )
+
+    public_holiday_normal_hours = sum(
+        flt(
+            row.approved_public_holiday_normal_hours
+            or 0
+        )
+        for row in requests
+    )
+
+    public_holiday_overtime_hours = sum(
+        flt(
+            row.approved_public_holiday_overtime_hours
+            or 0
+        )
+        for row in requests
+    )
+
+    salary_slip.custom_mauritius_overtime_weekday_hours = flt(
+        weekday_hours,
+        2,
+    )
+
+    salary_slip.custom_mauritius_overtime_public_holiday_normal_hours = flt(
+        public_holiday_normal_hours,
+        2,
+    )
+
+    salary_slip.custom_mauritius_overtime_public_holiday_overtime_hours = flt(
+        public_holiday_overtime_hours,
+        2,
+    )
+
+    salary_slip._mauritius_overtime_request_names = [
+        row.name
+        for row in requests
+    ]
+
+    salary_slip.custom_mauritius_overtime_request_names = (
+        "\n".join(
+            salary_slip._mauritius_overtime_request_names
+        )
+    )
+
+    return {
+        "request_count": len(requests),
+        "weekday_hours": flt(weekday_hours, 2),
+        "public_holiday_normal_hours": flt(
+            public_holiday_normal_hours,
+            2,
+        ),
+        "public_holiday_overtime_hours": flt(
+            public_holiday_overtime_hours,
+            2,
+        ),
+        "requests": [
+            row.name
+            for row in requests
+        ],
+    }
+
+
+def process_mauritius_overtime_requests(
+    salary_slip,
+    method=None,
+):
+    """
+    Mark approved Overtime Requests included in a submitted Salary Slip
+    as Processed and link them to that Salary Slip.
+    """
+
+    if not salary_slip.name:
+        return
+
+    request_names = [
+        value.strip()
+        for value in (
+            salary_slip.get(
+                "custom_mauritius_overtime_request_names"
+            )
+            or ""
+        ).splitlines()
+        if value.strip()
+    ]
+
+    if not request_names:
+        return
+
+    requests = frappe.get_all(
+        "Mauritius Overtime Request",
+        filters={
+            "name": ["in", request_names],
+            "employee": salary_slip.employee,
+            "company": salary_slip.company,
+            "status": "Approved",
+            "overtime_date": [
+                "between",
+                [
+                    getdate(salary_slip.start_date),
+                    getdate(salary_slip.end_date),
+                ],
+            ],
+        },
+        pluck="name",
+    )
+
+    missing_requests = sorted(
+        set(request_names) - set(requests)
+    )
+
+    if missing_requests:
+        frappe.throw(
+            _(
+                "Salary Slip cannot be submitted because the "
+                "following Overtime Requests are no longer "
+                "Approved or no longer match this payroll period: "
+                "{0}"
+            ).format(
+                ", ".join(missing_requests)
+            )
+        )
+
+    if not requests:
+        return
+
+    from frappe.utils import now_datetime
+
+    processed_on = now_datetime()
+
+    for request_name in requests:
+        frappe.db.set_value(
+            "Mauritius Overtime Request",
+            request_name,
+            {
+                "status": "Processed",
+                "salary_slip": salary_slip.name,
+                "processed_on": processed_on,
+            },
+            update_modified=True,
+        )
+
+
+def release_mauritius_overtime_requests(
+    salary_slip,
+    method=None,
+):
+    """
+    Release Overtime Requests when their Salary Slip is cancelled.
+    """
+
+    requests = frappe.get_all(
+        "Mauritius Overtime Request",
+        filters={
+            "salary_slip": salary_slip.name,
+            "status": "Processed",
+        },
+        pluck="name",
+    )
+
+    for request_name in requests:
+        frappe.db.set_value(
+            "Mauritius Overtime Request",
+            request_name,
+            {
+                "status": "Approved",
+                "salary_slip": None,
+                "processed_on": None,
+            },
+            update_modified=True,
+        )
 
 
 def get_mauritius_overtime_assignment(salary_slip):
