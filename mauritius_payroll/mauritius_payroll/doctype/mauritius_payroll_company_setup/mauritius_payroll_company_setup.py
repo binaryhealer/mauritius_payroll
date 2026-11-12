@@ -188,6 +188,7 @@ class MauritiusPayrollCompanySetup(Document):
 
         # Other cash earnings.
         cash_earnings = {
+            "Arrear": self.salary_expense_account,
             "Statutory EOY Bonus": self.eoy_bonus_expense_account,
             "Transport Allowance": self.transport_expense_account,
             "Overtime": self.overtime_expense_account,
@@ -911,6 +912,10 @@ class MauritiusPayrollCompanySetup(Document):
             "PRGF Employer": (
                 self.prgf_expense_account,
                 self.prgf_payable_account,
+            ),
+            "Arrear": (
+                self.salary_expense_account,
+                self.payroll_payable_account,
             ),
             "Statutory EOY Bonus": (
                 self.eoy_bonus_expense_account,
