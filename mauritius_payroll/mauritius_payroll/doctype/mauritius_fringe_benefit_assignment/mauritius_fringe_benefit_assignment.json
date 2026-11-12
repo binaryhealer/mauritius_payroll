@@ -115,7 +115,7 @@
    "fieldname": "employee_contribution",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Employee Contribution"
+   "label": "Employee Contribution This Month"
   },
   {
    "fieldname": "notes",

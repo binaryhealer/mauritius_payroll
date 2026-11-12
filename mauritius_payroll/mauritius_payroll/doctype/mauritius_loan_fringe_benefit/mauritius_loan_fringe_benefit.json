@@ -27,7 +27,7 @@
    "fieldname": "interest_calculation_balance",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Interest Calculation Balance",
+   "label": "Outstanding Balance for Interest Calculation",
    "reqd": 1
   },
   {
@@ -35,7 +35,7 @@
    "fieldname": "interest_paid_by_employee",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Interest Paid by Employee"
+   "label": "Interest Charged to Employee This Month"
   },
   {
    "fieldname": "calculation_section",
@@ -58,21 +58,21 @@
   {
    "fieldname": "statutory_rate_percent",
    "fieldtype": "Percent",
-   "label": "Statutory Loan Rate",
+   "label": "Statutory Loan Fringe Rate",
    "precision": "4",
    "read_only": 1
   },
   {
    "fieldname": "statutory_interest_for_month",
    "fieldtype": "Currency",
-   "label": "Statutory Interest for Month",
+   "label": "Statutory Interest for This Month",
    "read_only": 1
   },
   {
    "fieldname": "taxable_loan_benefit",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Taxable Loan Benefit",
+   "label": "Taxable Loan Fringe Benefit",
    "read_only": 1
   }
  ],
