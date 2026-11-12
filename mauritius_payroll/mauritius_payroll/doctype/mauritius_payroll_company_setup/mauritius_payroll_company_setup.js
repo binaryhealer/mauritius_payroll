@@ -39,6 +39,93 @@ frappe.ui.form.on("Mauritius Payroll Company Setup", {
         );
 
         frm.add_custom_button(
+            __("Ensure Core Payroll Setup"),
+            async () => {
+                if (frm.is_dirty()) {
+                    await frm.save();
+                }
+
+                frappe.dom.freeze(
+                    __("Preparing Mauritius payroll core setup...")
+                );
+
+                try {
+                    const response = await frm.call(
+                        "ensure_core_payroll_setup"
+                    );
+
+                    const result = response.message || {};
+
+                    const yesNo = (value) =>
+                        value ? __("Created") : __("Reused");
+
+                    frappe.msgprint({
+                        title: __("Mauritius Payroll Core Setup"),
+                        indicator: "green",
+                        wide: true,
+                        message: `
+                            <p>
+                                <strong>
+                                    ${frappe.utils.escape_html(
+                                        result.status || ""
+                                    )}
+                                </strong>
+                            </p>
+                            <table class="table table-bordered">
+                                <tbody>
+                                    <tr>
+                                        <td>${__("Statutory Rule Set")}</td>
+                                        <td>${frappe.utils.escape_html(
+                                            result.rule_set || ""
+                                        )}</td>
+                                    </tr>
+                                    <tr>
+                                        <td>${__("Payroll Period")}</td>
+                                        <td>
+                                            ${frappe.utils.escape_html(
+                                                result.payroll_period || ""
+                                            )}
+                                            — ${yesNo(
+                                                result.payroll_period_created
+                                            )}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>${__("Income Tax Slab")}</td>
+                                        <td>
+                                            ${frappe.utils.escape_html(
+                                                result.income_tax_slab || ""
+                                            )}
+                                            — ${yesNo(
+                                                result.income_tax_slab_created
+                                            )}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>${__("Salary Structure")}</td>
+                                        <td>
+                                            ${frappe.utils.escape_html(
+                                                result.salary_structure || ""
+                                            )}
+                                            — ${yesNo(
+                                                result.salary_structure_created
+                                            )}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        `,
+                    });
+
+                    await frm.reload_doc();
+                } finally {
+                    frappe.dom.unfreeze();
+                }
+            },
+            __("Mauritius Payroll")
+        );
+
+        frm.add_custom_button(
             __("Ensure Income Tax Slab"),
             async () => {
                 if (frm.is_dirty()) {

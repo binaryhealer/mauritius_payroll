@@ -315,6 +315,268 @@ class MauritiusPayrollCompanySetup(Document):
         }
 
 
+    def get_active_mauritius_rule_set(self, check_date):
+        """Return the active Mauritius statutory rule set for a date."""
+        return frappe.db.get_value(
+            "Mauritius Statutory Rule Set",
+            {
+                "status": "Active",
+                "effective_from": ["<=", check_date],
+                "effective_to": [">=", check_date],
+            },
+            [
+                "name",
+                "effective_from",
+                "effective_to",
+            ],
+            as_dict=True,
+            order_by="effective_from desc",
+        )
+
+    def ensure_company_payroll_period(
+        self,
+        check_date,
+        rule_set,
+    ):
+        """Ensure a company Payroll Period covers the readiness date."""
+        existing = frappe.db.get_value(
+            "Payroll Period",
+            {
+                "company": self.company,
+                "start_date": ["<=", check_date],
+                "end_date": [">=", check_date],
+            },
+            "name",
+            order_by="start_date desc",
+        )
+
+        if existing:
+            return {
+                "payroll_period": existing,
+                "created": False,
+            }
+
+        company_abbr = frappe.db.get_value(
+            "Company",
+            self.company,
+            "abbr",
+        )
+
+        start_date = rule_set.effective_from
+        end_date = rule_set.effective_to
+
+        period_name = (
+            f"Payroll Period "
+            f"{start_date.year}-{end_date.year} - {company_abbr}"
+        )
+
+        doc = frappe.get_doc({
+            "doctype": "Payroll Period",
+            "name": period_name,
+            "company": self.company,
+            "start_date": start_date,
+            "end_date": end_date,
+        })
+
+        doc.insert(ignore_permissions=True)
+
+        return {
+            "payroll_period": doc.name,
+            "created": True,
+        }
+
+    def get_existing_mauritius_salary_structure(
+        self,
+    ):
+        """
+        Find a submitted active monthly MUR Salary Structure for the company
+        that contains Basic and PAYE in the expected sections.
+        """
+        candidates = frappe.get_all(
+            "Salary Structure",
+            filters={
+                "company": self.company,
+                "currency": "MUR",
+                "payroll_frequency": "Monthly",
+                "is_active": "Yes",
+                "docstatus": 1,
+            },
+            pluck="name",
+            order_by="modified desc",
+        )
+
+        for structure_name in candidates:
+            structure = frappe.get_doc(
+                "Salary Structure",
+                structure_name,
+            )
+
+            earning_components = {
+                row.salary_component
+                for row in structure.earnings
+            }
+
+            deduction_components = {
+                row.salary_component
+                for row in structure.deductions
+            }
+
+            if (
+                "Basic" in earning_components
+                and "PAYE" in deduction_components
+            ):
+                return structure.name
+
+        return None
+
+    def ensure_company_salary_structure(
+        self,
+        rule_set,
+    ):
+        """Ensure the standard Mauritius monthly Salary Structure exists."""
+        existing = (
+            self.get_existing_mauritius_salary_structure()
+        )
+
+        if existing:
+            return {
+                "salary_structure": existing,
+                "created": False,
+            }
+
+        company_abbr = frappe.db.get_value(
+            "Company",
+            self.company,
+            "abbr",
+        )
+
+        structure_name = (
+            f"Mauritius Monthly "
+            f"{rule_set.effective_from.year}-"
+            f"{rule_set.effective_to.year} - "
+            f"{company_abbr}"
+        )
+
+        if frappe.db.exists(
+            "Salary Structure",
+            structure_name,
+        ):
+            frappe.throw(
+                _(
+                    "Salary Structure {0} already exists but is not "
+                    "a usable submitted Mauritius monthly structure."
+                ).format(structure_name)
+            )
+
+        doc = frappe.get_doc({
+            "doctype": "Salary Structure",
+            "name": structure_name,
+            "company": self.company,
+            "currency": "MUR",
+            "payroll_frequency": "Monthly",
+            "is_active": "Yes",
+            "salary_slip_based_on_timesheet": 0,
+        })
+
+        doc.append(
+            "earnings",
+            {
+                "salary_component": "Basic",
+                "amount": 0,
+                "formula": "base * 1",
+                "amount_based_on_formula": 1,
+                "statistical_component": 0,
+                "depends_on_payment_days": 1,
+                "condition": "",
+            },
+        )
+
+        doc.append(
+            "deductions",
+            {
+                "salary_component": "PAYE",
+                "amount": 0,
+                "formula": "",
+                "amount_based_on_formula": 0,
+                "statistical_component": 0,
+                "depends_on_payment_days": 1,
+                "condition": "",
+            },
+        )
+
+        doc.insert(ignore_permissions=True)
+        doc.submit()
+
+        return {
+            "salary_structure": doc.name,
+            "created": True,
+        }
+
+    @frappe.whitelist()
+    def ensure_core_payroll_setup(self):
+        """
+        Ensure the reusable company-level Mauritius payroll configuration.
+
+        This intentionally does not create employee-specific Holiday List
+        Assignments or Salary Structure Assignments.
+        """
+        from frappe.utils import getdate
+
+        check_date = getdate(self.readiness_date)
+
+        rule_set = self.get_active_mauritius_rule_set(
+            check_date
+        )
+
+        if not rule_set:
+            frappe.throw(
+                _(
+                    "No active Mauritius Statutory Rule Set covers {0}."
+                ).format(check_date)
+            )
+
+        payroll_period_result = (
+            self.ensure_company_payroll_period(
+                check_date,
+                rule_set,
+            )
+        )
+
+        slab_result = (
+            self.ensure_company_income_tax_slab()
+        )
+
+        salary_structure_result = (
+            self.ensure_company_salary_structure(
+                rule_set
+            )
+        )
+
+        return {
+            "company": self.company,
+            "rule_set": rule_set.name,
+            "payroll_period": (
+                payroll_period_result["payroll_period"]
+            ),
+            "payroll_period_created": (
+                payroll_period_result["created"]
+            ),
+            "income_tax_slab": (
+                slab_result["income_tax_slab"]
+            ),
+            "income_tax_slab_created": (
+                slab_result["created"]
+            ),
+            "salary_structure": (
+                salary_structure_result["salary_structure"]
+            ),
+            "salary_structure_created": (
+                salary_structure_result["created"]
+            ),
+            "status": "Mauritius payroll core setup ready",
+        }
+
+
     @frappe.whitelist()
     def validate_payroll_setup(self):
         from frappe.utils import getdate
@@ -679,6 +941,7 @@ class MauritiusPayrollCompanySetup(Document):
                 [
                     "name",
                     "salary_structure",
+                    "income_tax_slab",
                     "from_date",
                 ],
                 as_dict=True,
@@ -691,16 +954,109 @@ class MauritiusPayrollCompanySetup(Document):
                 )
                 continue
 
-            structure_docstatus = frappe.db.get_value(
+            structure = frappe.db.get_value(
                 "Salary Structure",
                 assignment.salary_structure,
-                "docstatus",
+                [
+                    "docstatus",
+                    "company",
+                    "currency",
+                    "payroll_frequency",
+                    "is_active",
+                ],
+                as_dict=True,
             )
 
-            if structure_docstatus != 1:
+            if not structure:
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure "
+                    f"{assignment.salary_structure} does not exist"
+                )
+                continue
+
+            if structure.docstatus != 1:
                 salary_structure_errors.append(
                     f"{employee.name}: Salary Structure "
                     f"{assignment.salary_structure} is not submitted"
+                )
+
+            if structure.company != self.company:
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure company is "
+                    f"{structure.company or 'Not set'}"
+                )
+
+            if structure.currency != "MUR":
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure currency is "
+                    f"{structure.currency or 'Not set'}, expected MUR"
+                )
+
+            if structure.payroll_frequency != "Monthly":
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure payroll frequency is "
+                    f"{structure.payroll_frequency or 'Not set'}, "
+                    "expected Monthly"
+                )
+
+            if structure.is_active != "Yes":
+                salary_structure_errors.append(
+                    f"{employee.name}: Salary Structure "
+                    f"{assignment.salary_structure} is not active"
+                )
+
+            if not assignment.income_tax_slab:
+                salary_structure_errors.append(
+                    f"{employee.name}: no Income Tax Slab selected "
+                    "on Salary Structure Assignment"
+                )
+                continue
+
+            employee_slab = frappe.db.get_value(
+                "Income Tax Slab",
+                assignment.income_tax_slab,
+                [
+                    "docstatus",
+                    "company",
+                    "currency",
+                    "effective_from",
+                ],
+                as_dict=True,
+            )
+
+            if not employee_slab:
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab "
+                    f"{assignment.income_tax_slab} does not exist"
+                )
+                continue
+
+            if employee_slab.docstatus != 1:
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab "
+                    f"{assignment.income_tax_slab} is not submitted"
+                )
+
+            if employee_slab.company != self.company:
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab company is "
+                    f"{employee_slab.company or 'Not set'}"
+                )
+
+            if employee_slab.currency != "MUR":
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab currency is "
+                    f"{employee_slab.currency or 'Not set'}, expected MUR"
+                )
+
+            if (
+                employee_slab.effective_from
+                and getdate(employee_slab.effective_from) > check_date
+            ):
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab "
+                    f"{assignment.income_tax_slab} is not yet effective "
+                    f"on {check_date}"
                 )
 
         add_check(
