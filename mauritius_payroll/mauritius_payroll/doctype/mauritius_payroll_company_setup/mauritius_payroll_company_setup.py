@@ -741,6 +741,18 @@ class MauritiusPayrollCompanySetup(Document):
             self.backfill_leave_encashment_rates()
         )
 
+        # Standard ERPNext Salary Components such as Basic may be
+        # created only after mauritius_payroll is installed.
+        # Re-apply Mauritius statutory classification defaults here
+        # so fresh-company setup does not depend on installation order.
+        from mauritius_payroll.setup import (
+            ensure_standard_salary_component_defaults,
+            ensure_statutory_salary_components,
+        )
+
+        ensure_statutory_salary_components()
+        ensure_standard_salary_component_defaults()
+
         salary_structure_result = (
             self.ensure_company_salary_structure(
                 rule_set
