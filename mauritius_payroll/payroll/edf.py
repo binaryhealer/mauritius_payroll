@@ -34,6 +34,87 @@ MEDICAL_DEPENDENTS = [
 ]
 
 
+def ensure_mauritius_edf_setup():
+    """
+    Ensure Mauritius EDF categories and subcategories exist.
+    """
+
+    categories = {
+        DEPENDENTS_CATEGORY: {
+            "max_amount": 355000,
+            "subcategories": {
+                "1 Dependent": 110000,
+                "2 Dependents": 190000,
+                "3 Dependents": 275000,
+                "4 or More Dependents": 355000,
+            },
+        },
+        MEDICAL_CATEGORY: {
+            "max_amount": 110000,
+            "subcategories": {
+                "Medical Insurance - Self": 25000,
+                "Medical Insurance - First Dependent": 25000,
+                "Medical Insurance - Second Dependent": 20000,
+                "Medical Insurance - Third Dependent": 20000,
+                "Medical Insurance - Fourth Dependent": 20000,
+            },
+        },
+        TERTIARY_CATEGORY: {
+            "max_amount": 2000000,
+            "subcategories": {
+                "Tertiary Education - Qualifying Child 1": 500000,
+                "Tertiary Education - Qualifying Child 2": 500000,
+                "Tertiary Education - Qualifying Child 3": 500000,
+                "Tertiary Education - Qualifying Child 4": 500000,
+            },
+        },
+    }
+
+    for category_name, values in categories.items():
+        if frappe.db.exists(
+            "Employee Tax Exemption Category",
+            category_name,
+        ):
+            category = frappe.get_doc(
+                "Employee Tax Exemption Category",
+                category_name,
+            )
+            category.max_amount = values["max_amount"]
+            category.is_active = 1
+            category.save(ignore_permissions=True)
+        else:
+            category = frappe.get_doc({
+                "doctype": "Employee Tax Exemption Category",
+                "name": category_name,
+                "max_amount": values["max_amount"],
+                "is_active": 1,
+            })
+            category.insert(ignore_permissions=True)
+
+        for subcategory_name, max_amount in values["subcategories"].items():
+            if frappe.db.exists(
+                "Employee Tax Exemption Sub Category",
+                subcategory_name,
+            ):
+                subcategory = frappe.get_doc(
+                    "Employee Tax Exemption Sub Category",
+                    subcategory_name,
+                )
+                subcategory.exemption_category = category_name
+                subcategory.max_amount = max_amount
+                subcategory.is_active = 1
+                subcategory.save(ignore_permissions=True)
+            else:
+                subcategory = frappe.get_doc({
+                    "doctype": "Employee Tax Exemption Sub Category",
+                    "name": subcategory_name,
+                    "exemption_category": category_name,
+                    "max_amount": max_amount,
+                    "is_active": 1,
+                })
+                subcategory.insert(ignore_permissions=True)
+
+
 def validate_edf_declaration(doc, method=None):
     """
     Mauritius EDF validation rules.

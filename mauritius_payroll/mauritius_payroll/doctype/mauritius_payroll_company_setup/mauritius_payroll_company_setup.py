@@ -753,6 +753,12 @@ class MauritiusPayrollCompanySetup(Document):
         ensure_statutory_salary_components()
         ensure_standard_salary_component_defaults()
 
+        from mauritius_payroll.payroll.edf import (
+            ensure_mauritius_edf_setup,
+        )
+
+        ensure_mauritius_edf_setup()
+
         salary_structure_result = (
             self.ensure_company_salary_structure(
                 rule_set
