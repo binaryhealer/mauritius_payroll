@@ -7,6 +7,7 @@ from frappe.utils import getdate
 class MauritiusStatutoryRuleSet(Document):
     def validate(self):
         self.validate_effective_dates()
+        self.validate_fsc_applicability()
         self.validate_fsc_thresholds()
         self.validate_active_overlap()
 
@@ -18,6 +19,37 @@ class MauritiusStatutoryRuleSet(Document):
         ):
             frappe.throw(
                 _("Effective To cannot be earlier than Effective From.")
+            )
+
+    def validate_fsc_applicability(self):
+        rate = float(self.fsc_rate or 0)
+
+        if rate < 0:
+            frappe.throw(
+                _("FSC rate cannot be negative.")
+            )
+
+        if not rate:
+            return
+
+        if not self.effective_from or not self.effective_to:
+            frappe.throw(
+                _("Effective dates are required when FSC applies.")
+            )
+
+        start = getdate(self.effective_from)
+        end = getdate(self.effective_to)
+
+        if (
+            start < getdate("2025-07-01")
+            or end >= getdate("2026-07-01")
+        ):
+            frappe.throw(
+                _(
+                    "Individual Fair Share Contribution "
+                    "applies only from 1 July 2025 to "
+                    "30 June 2026 under the Finance Act 2026."
+                )
             )
 
     def validate_fsc_thresholds(self):
@@ -43,7 +75,10 @@ class MauritiusStatutoryRuleSet(Document):
 
             periods.append(period)
 
-        if self.status == "Active":
+        if (
+            self.status == "Active"
+            and float(self.fsc_rate or 0) > 0
+        ):
             expected = set(range(1, 14))
             actual = set(periods)
 

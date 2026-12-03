@@ -1,0 +1,335 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical Payroll Verification",
+ "module": "Mauritius Payroll",
+ "autoname": "format:MHPV-{YYYY}-{#####}",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "salary_slip",
+  "employee",
+  "company",
+  "identity_column",
+  "payroll_month",
+  "currency",
+  "salary_section",
+  "statutory_rule_set",
+  "contractual_basic",
+  "salary_column",
+  "historical_basic_salary_change",
+  "bases_section",
+  "csg_contribution_base",
+  "nsf_contribution_base",
+  "hrdc_contribution_base",
+  "prgf_contribution_base",
+  "eligibility_section",
+  "csg_eligibility",
+  "nsf_eligibility",
+  "hrdc_eligibility",
+  "prgf_eligibility",
+  "contributions_section",
+  "csg_employee",
+  "nsf_employee",
+  "employer_column",
+  "csg_employer",
+  "nsf_employer",
+  "hrdc_levy",
+  "prgf_employer",
+  "verification_section",
+  "supporting_document",
+  "verification_notes",
+  "history_confirmed",
+  "verification_column",
+  "verified_by",
+  "verified_on",
+  "statutory_history_snapshot",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "salary_slip",
+   "label": "Salary Slip",
+   "fieldtype": "Link",
+   "options": "Salary Slip",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_section",
+   "label": "Historical Salary Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "statutory_rule_set",
+   "label": "Historical Statutory Rule Set",
+   "fieldtype": "Link",
+   "options": "Mauritius Statutory Rule Set",
+   "reqd": 1
+  },
+  {
+   "fieldname": "contractual_basic",
+   "label": "Contractual Basic Salary",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "historical_basic_salary_change",
+   "label": "Basic Salary Change During Month",
+   "fieldtype": "Select",
+   "options": "Unknown\nNo Change\nChanged During Month",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "bases_section",
+   "label": "Historical Contribution Bases and Eligibility",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "csg_contribution_base",
+   "label": "CSG Contribution Base",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "nsf_contribution_base",
+   "label": "NSF Raw Contribution Base",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "hrdc_contribution_base",
+   "label": "HRDC Contribution Base",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "prgf_contribution_base",
+   "label": "PRGF Contribution Base",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "eligibility_section",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "csg_eligibility",
+   "label": "CSG Eligibility",
+   "fieldtype": "Select",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "nsf_eligibility",
+   "label": "NSF Eligibility",
+   "fieldtype": "Select",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "hrdc_eligibility",
+   "label": "HRDC Eligibility",
+   "fieldtype": "Select",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "prgf_eligibility",
+   "label": "PRGF Eligibility",
+   "fieldtype": "Select",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "contributions_section",
+   "label": "Original Recorded Contributions",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "csg_employee",
+   "label": "CSG Employee",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csg_employer",
+   "label": "CSG Employer",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nsf_employee",
+   "label": "NSF Employee",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nsf_employer",
+   "label": "NSF Employer",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hrdc_levy",
+   "label": "HRDC Levy",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prgf_employer",
+   "label": "PRGF Employer",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "verification_section",
+   "label": "Historical Verification",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Supporting Documentation",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "history_confirmed",
+   "label": "Historical Information Confirmed",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "statutory_history_snapshot",
+   "label": "Historical Statutory Snapshot",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Mauritius Historical Payroll Verification",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "identity_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "salary_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "employer_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "verification_column",
+   "fieldtype": "Column Break"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "submit": 0,
+   "cancel": 0,
+   "amend": 0,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": []
+}

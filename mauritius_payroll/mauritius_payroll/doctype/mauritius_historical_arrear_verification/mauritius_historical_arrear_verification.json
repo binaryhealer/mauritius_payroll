@@ -1,0 +1,346 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical Arrear Verification",
+ "module": "Mauritius Payroll",
+ "autoname": "format:MHAV-{YYYY}-{#####}",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "additional_salary",
+  "employee",
+  "company",
+  "currency",
+  "identity_column",
+  "original_arrear_amount",
+  "payroll_status",
+  "processed_salary_slip",
+  "arrear_section",
+  "arrear_type",
+  "original_period_from",
+  "period_column",
+  "original_period_to",
+  "breakdown_section",
+  "monthly_breakdown",
+  "statutory_section",
+  "statutory_treatment",
+  "statutory_treatment_notes",
+  "reconciliation_section",
+  "contribution_details",
+  "reconciliation_summary_section",
+  "reconciliation_status",
+  "expected_employee_adjustment",
+  "outstanding_employee_adjustment",
+  "reconciliation_column",
+  "expected_employer_adjustment",
+  "outstanding_employer_adjustment",
+  "verification_section",
+  "supporting_document",
+  "verification_notes",
+  "history_confirmed",
+  "verification_column",
+  "verified_by",
+  "verified_on",
+  "calculation_fingerprint",
+  "verification_snapshot",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "additional_salary",
+   "label": "Additional Salary",
+   "fieldtype": "Link",
+   "options": "Additional Salary",
+   "reqd": 1,
+   "set_only_once": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "identity_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "original_arrear_amount",
+   "label": "Original Arrear Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "payroll_status",
+   "label": "Payroll Status",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "processed_salary_slip",
+   "label": "Processed Salary Slip",
+   "fieldtype": "Link",
+   "options": "Salary Slip",
+   "read_only": 1
+  },
+  {
+   "fieldname": "arrear_section",
+   "label": "Historical Arrear Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "arrear_type",
+   "label": "Arrear Type",
+   "fieldtype": "Select",
+   "options": "Unknown\nBasic Salary Adjustment\nStatutory Salary Compensation\nWage Relativity Adjustment\nOvertime Arrears\nCommission Arrears\nBus Fare Arrears\nPrivate Car Allowance Arrears\nOther Arrears",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "original_period_from",
+   "label": "Original Period From",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "period_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "original_period_to",
+   "label": "Original Period To",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "breakdown_section",
+   "label": "Monthly Arrear Allocation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "monthly_breakdown",
+   "label": "Monthly Arrear Breakdown",
+   "fieldtype": "Table",
+   "options": "Mauritius Arrear Detail"
+  },
+  {
+   "fieldname": "statutory_section",
+   "label": "Previous Statutory Treatment",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "statutory_treatment",
+   "label": "Statutory Treatment",
+   "fieldtype": "Select",
+   "options": "Unknown\nNot Subject to Statutory Contributions\nStatutory Contributions Fully Adjusted\nStatutory Contributions Not Adjusted\nStatutory Contributions Partially Adjusted",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "statutory_treatment_notes",
+   "label": "Statutory Treatment Explanation",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "verification_section",
+   "label": "Historical Verification",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Supporting Documentation",
+   "fieldtype": "Attach",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "history_confirmed",
+   "label": "Historical Information Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_snapshot",
+   "label": "Historical Arrear Verification Snapshot",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Mauritius Historical Arrear Verification",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  },
+  {
+   "fieldname": "reconciliation_section",
+   "label": "Statutory Contribution Reconciliation",
+   "fieldtype": "Section Break",
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "contribution_details",
+   "label": "Previous Contribution Adjustments",
+   "fieldtype": "Table",
+   "options": "Mauritius Arrear Contribution Detail",
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "reconciliation_status",
+   "label": "Reconciliation Status",
+   "fieldtype": "Select",
+   "options": "Not Calculated\nAwaiting Confirmation\nOutstanding Adjustments\nReconciled",
+   "default": "Not Calculated",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "expected_employee_adjustment",
+   "label": "Expected Employee Adjustment",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "outstanding_employee_adjustment",
+   "label": "Outstanding Employee Adjustment",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "reconciliation_column",
+   "fieldtype": "Column Break",
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "expected_employer_adjustment",
+   "label": "Expected Employer Adjustment",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "outstanding_employer_adjustment",
+   "label": "Outstanding Employer Adjustment",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  },
+  {
+   "fieldname": "reconciliation_summary_section",
+   "label": "Reconciliation Summary",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "calculation_fingerprint",
+   "label": "Historical Calculation Fingerprint",
+   "fieldtype": "Data",
+   "length": 64,
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "allow_on_submit": 0
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 0,
+   "amend": 0,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 0,
+   "amend": 0,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "submit": 0,
+   "cancel": 0,
+   "amend": 0,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": []
+}

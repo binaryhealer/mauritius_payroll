@@ -16,6 +16,8 @@
   "notes",
   "paye_section",
   "paye_periods",
+  "paye_no_edf_monthly_threshold",
+  "paye_no_edf_default_rate",
   "csg_section",
   "csg_threshold",
   "csg_column_break",
@@ -49,6 +51,7 @@
   "transport_private_car_max_exemption",
   "overtime_section",
   "overtime_general_hourly_divisor",
+  "overtime_normal_working_hours_per_day",
   "overtime_garde_malade_hourly_divisor",
   "overtime_column_break",
   "overtime_weekday_multiplier",
@@ -143,6 +146,22 @@
    "fieldname": "paye_periods",
    "fieldtype": "Int",
    "label": "PAYE Periods",
+   "reqd": 1
+  },
+  {
+   "default": "38462",
+   "description": "Monthly emoluments threshold above which PAYE must be withheld when the employee has not furnished an EDF.",
+   "fieldname": "paye_no_edf_monthly_threshold",
+   "fieldtype": "Currency",
+   "label": "No EDF Monthly Threshold",
+   "reqd": 1
+  },
+  {
+   "default": "15",
+   "description": "Mandatory PAYE rate where no EDF has been furnished and monthly emoluments exceed the No EDF Monthly Threshold.",
+   "fieldname": "paye_no_edf_default_rate",
+   "fieldtype": "Float",
+   "label": "No EDF Default PAYE Rate (%)",
    "reqd": 1
   },
   {
@@ -298,11 +317,11 @@
    "label": "Fair Share Contribution"
   },
   {
-   "default": "15",
+   "default": "0",
    "fieldname": "fsc_rate",
    "fieldtype": "Percent",
    "label": "FSC Rate",
-   "reqd": 1
+   "reqd": 0
   },
   {
    "fieldname": "fsc_thresholds",
@@ -352,6 +371,13 @@
    "fieldname": "overtime_general_hourly_divisor",
    "fieldtype": "Float",
    "label": "General Monthly Hourly Rate Divisor",
+   "reqd": 1
+  },
+  {
+   "default": "8",
+   "fieldname": "overtime_normal_working_hours_per_day",
+   "fieldtype": "Float",
+   "label": "Normal Working Hours Per Day",
    "reqd": 1
   },
   {

@@ -1,0 +1,22 @@
+{
+ "content": null,
+ "docstatus": 0,
+ "doctype": "Page",
+ "module": "Mauritius Payroll",
+ "name": "mauritius-payroll-opening-import",
+ "owner": "Administrator",
+ "page_name": "Mauritius Payroll Opening Import",
+ "roles": [
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Mauritius Payroll Opening Import"
+}

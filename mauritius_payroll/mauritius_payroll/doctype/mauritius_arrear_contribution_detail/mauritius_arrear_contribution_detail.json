@@ -1,0 +1,77 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Arrear Contribution Detail",
+ "module": "Mauritius Payroll",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "payroll_month",
+  "contribution",
+  "expected_adjustment",
+  "previously_processed",
+  "amount_confirmed",
+  "outstanding_adjustment",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "contribution",
+   "label": "Contribution",
+   "fieldtype": "Select",
+   "options": "CSG Employee\nCSG Employer\nNSF Employee\nNSF Employer\nHRDC Training Levy\nPRGF Employer",
+   "read_only": 1,
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "expected_adjustment",
+   "label": "Expected",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "previously_processed",
+   "label": "Previous",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "amount_confirmed",
+   "label": "Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "outstanding_adjustment",
+   "label": "Outstanding",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks / Evidence Reference",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC"
+}

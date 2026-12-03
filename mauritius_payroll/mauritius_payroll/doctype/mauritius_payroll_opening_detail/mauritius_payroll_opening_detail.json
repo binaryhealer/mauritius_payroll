@@ -1,0 +1,277 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Payroll Opening Detail",
+ "module": "Mauritius Payroll",
+ "engine": "InnoDB",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "payroll_month",
+  "basic_salary",
+  "gross_cash_earnings",
+  "taxable_emoluments",
+  "paye_deducted",
+  "fsc_deducted",
+  "eoy_qualifying_earnings",
+  "prescribed_eoy_bonus_paid",
+  "prescribed_eoy_bonus_csg_base",
+  "eoy_csg_history_verified",
+  "other_eoy_bonus_paid",
+  "contributions_section",
+  "csg_employee",
+  "csg_employer",
+  "nsf_employee",
+  "nsf_employer",
+  "hrdc_levy",
+  "prgf_employer",
+  "confirmation_section",
+  "history_confirmed",
+  "remarks",
+  "statutory_history_section",
+  "statutory_history_verified",
+  "statutory_rule_set",
+  "historical_basic_salary_change",
+  "csg_contribution_base",
+  "nsf_contribution_base",
+  "hrdc_contribution_base",
+  "prgf_contribution_base",
+  "statutory_eligibility_section",
+  "csg_eligibility",
+  "nsf_eligibility",
+  "hrdc_eligibility",
+  "prgf_eligibility",
+  "statutory_history_notes",
+  "statutory_history_snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Enter the first day of the payroll month."
+  },
+  {
+   "fieldname": "basic_salary",
+   "label": "Basic Salary",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "gross_cash_earnings",
+   "label": "Gross Cash Earnings",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "taxable_emoluments",
+   "label": "Taxable Emoluments",
+   "fieldtype": "Currency",
+   "non_negative": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "paye_deducted",
+   "label": "PAYE Deducted",
+   "fieldtype": "Currency",
+   "non_negative": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "fsc_deducted",
+   "label": "FSC Deducted",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "eoy_qualifying_earnings",
+   "label": "EOY Qualifying Earnings",
+   "fieldtype": "Currency",
+   "non_negative": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "prescribed_eoy_bonus_paid",
+   "label": "Prescribed EOY Bonus Paid",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "other_eoy_bonus_paid",
+   "label": "Other EOY Bonus Paid",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "contributions_section",
+   "label": "Historical Contributions",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "csg_employee",
+   "label": "CSG Employee",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "csg_employer",
+   "label": "CSG Employer",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "nsf_employee",
+   "label": "NSF Employee",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "nsf_employer",
+   "label": "NSF Employer",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "hrdc_levy",
+   "label": "HRDC Levy",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "prgf_employer",
+   "label": "PRGF Employer",
+   "fieldtype": "Currency",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "confirmation_section",
+   "label": "Confirmation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "history_confirmed",
+   "label": "Monthly History Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "prescribed_eoy_bonus_csg_base",
+   "label": "EOY Bonus CSG Portion Already Paid",
+   "fieldtype": "Currency",
+   "default": "0",
+   "description": "Basic salary portion of the prescribed EOY bonus already paid, not the CSG deducted."
+  },
+  {
+   "fieldname": "eoy_csg_history_verified",
+   "label": "EOY CSG History Verified",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Confirm the historical EOY bonus CSG qualifying amount."
+  },
+  {
+   "fieldname": "statutory_history_section",
+   "fieldtype": "Section Break",
+   "label": "Historical Statutory Information for Arrears",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "statutory_history_verified",
+   "fieldtype": "Check",
+   "label": "Statutory History Verified",
+   "default": "0",
+   "description": "Confirm that contribution bases, eligibility and applicable statutory rules have been checked against supporting payroll records."
+  },
+  {
+   "fieldname": "statutory_rule_set",
+   "fieldtype": "Link",
+   "label": "Statutory Rule Set",
+   "options": "Mauritius Statutory Rule Set"
+  },
+  {
+   "fieldname": "csg_contribution_base",
+   "fieldtype": "Currency",
+   "label": "CSG Contribution Base"
+  },
+  {
+   "fieldname": "nsf_contribution_base",
+   "fieldtype": "Currency",
+   "label": "NSF Raw Contribution Base"
+  },
+  {
+   "fieldname": "hrdc_contribution_base",
+   "fieldtype": "Currency",
+   "label": "HRDC Contribution Base"
+  },
+  {
+   "fieldname": "prgf_contribution_base",
+   "fieldtype": "Currency",
+   "label": "PRGF Contribution Base"
+  },
+  {
+   "fieldname": "statutory_eligibility_section",
+   "fieldtype": "Section Break",
+   "label": "Historical Statutory Eligibility"
+  },
+  {
+   "fieldname": "csg_eligibility",
+   "fieldtype": "Select",
+   "label": "CSG Eligibility",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "nsf_eligibility",
+   "fieldtype": "Select",
+   "label": "NSF Eligibility",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "hrdc_eligibility",
+   "fieldtype": "Select",
+   "label": "HRDC Eligibility",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "prgf_eligibility",
+   "fieldtype": "Select",
+   "label": "PRGF Eligibility",
+   "options": "Unknown\nEligible\nNot Eligible",
+   "default": "Unknown"
+  },
+  {
+   "fieldname": "statutory_history_notes",
+   "fieldtype": "Small Text",
+   "label": "Statutory History Notes"
+  },
+  {
+   "fieldname": "statutory_history_snapshot",
+   "fieldtype": "Long Text",
+   "label": "Historical Statutory Snapshot",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "historical_basic_salary_change",
+   "fieldtype": "Select",
+   "label": "Basic Salary Change During Month",
+   "options": "Unknown\nNo Change\nChanged During Month",
+   "default": "Unknown",
+   "allow_on_submit": 0,
+   "description": "Confirm whether contractual basic salary changed during the historical payroll month."
+  }
+ ],
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC"
+}

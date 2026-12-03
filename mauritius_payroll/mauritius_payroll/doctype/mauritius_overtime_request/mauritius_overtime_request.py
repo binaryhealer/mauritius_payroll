@@ -9,12 +9,17 @@ from erpnext.setup.doctype.employee.employee import (
     get_holiday_list_for_employee,
 )
 
+from mauritius_payroll.payroll.statutory_rules import (
+    get_mauritius_statutory_rule_set,
+)
+
 
 class MauritiusOvertimeRequest(Document):
     def validate(self):
         self.set_employee_details()
         self.calculate_requested_hours()
         self.classify_day()
+        self.calculate_public_holiday_split()
         self.validate_public_holiday_split()
         self.validate_overlap()
 
@@ -124,6 +129,73 @@ class MauritiusOvertimeRequest(Document):
 
         self.day_classification = "Public Holiday"
         self.payroll_treatment = "Public Holiday Split"
+
+    @frappe.whitelist()
+    def refresh_day_classification(self):
+        self.set_employee_details()
+        self.calculate_requested_hours()
+        self.classify_day()
+        self.calculate_public_holiday_split()
+
+        return {
+            "company": self.company,
+            "holiday_list": self.holiday_list,
+            "holiday_description": self.holiday_description,
+            "day_classification": self.day_classification,
+            "payroll_treatment": self.payroll_treatment,
+            "requested_hours": self.requested_hours,
+            "public_holiday_normal_hours": self.public_holiday_normal_hours,
+            "public_holiday_overtime_hours": self.public_holiday_overtime_hours,
+        }
+
+    def calculate_public_holiday_split(self):
+        if self.day_classification != "Public Holiday":
+            self.public_holiday_normal_hours = 0
+            self.public_holiday_overtime_hours = 0
+            return
+
+        if not self.overtime_date:
+            return
+
+        rules = get_mauritius_statutory_rule_set(
+            self.overtime_date
+        )
+
+        normal_daily_hours = flt(
+            rules.overtime_normal_working_hours_per_day
+            or 0
+        )
+
+        if normal_daily_hours <= 0:
+            frappe.throw(
+                _(
+                    "Normal Working Hours Per Day must be "
+                    "greater than zero in Mauritius "
+                    "Statutory Rule Set {0}."
+                ).format(rules.name)
+            )
+
+        requested_hours = flt(
+            self.requested_hours or 0,
+            2,
+        )
+
+        self.public_holiday_normal_hours = flt(
+            min(
+                requested_hours,
+                normal_daily_hours,
+            ),
+            2,
+        )
+
+        self.public_holiday_overtime_hours = flt(
+            max(
+                requested_hours
+                - normal_daily_hours,
+                0,
+            ),
+            2,
+        )
 
     def validate_public_holiday_split(self):
         normal_hours = flt(

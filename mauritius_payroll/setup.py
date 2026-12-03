@@ -90,6 +90,31 @@ STATUTORY_SALARY_COMPONENTS = {
         "custom_mauritius_prgf_base": 0,
         "custom_mauritius_eoy_bonus_qualifying_earning": 0,
     },
+    "Bus Fare": {
+        "type": "Earning",
+        "salary_component_abbr": "BUS",
+        "description": "Mauritius Bus / Public Transport Fare",
+        "is_tax_applicable": 1,
+        "remove_if_zero_valued": 1,
+        "custom_mauritius_transport_treatment": (
+            "Bus / Public Transport Fare"
+        ),
+        "custom_mauritius_nsf_base": 0,
+        "custom_mauritius_hrdc_levy_base": 0,
+        "custom_mauritius_prgf_base": 0,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    },
+    "Sales Commission": {
+        "type": "Earning",
+        "salary_component_abbr": "COMM",
+        "description": "Employee Sales Commission",
+        "is_tax_applicable": 1,
+        "remove_if_zero_valued": 1,
+        "custom_mauritius_nsf_base": 0,
+        "custom_mauritius_hrdc_levy_base": 0,
+        "custom_mauritius_prgf_base": 0,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    },
     "Overtime": {
         "type": "Earning",
         "salary_component_abbr": "OT",
@@ -116,6 +141,78 @@ STATUTORY_SALARY_COMPONENTS = {
         "custom_mauritius_prgf_base": 0,
         "custom_mauritius_eoy_bonus_qualifying_earning": 0,
     },
+}
+
+
+
+ARREAR_STATUTORY_COMPONENTS = {
+
+    "CSG Employee - Arrear": ("CSG Employee", "CSGEEA"),
+
+    "CSG Employer - Arrear": ("CSG Employer", "CSGERA"),
+
+    "NSF Employee - Arrear": ("NSF Employee", "NSFEEA"),
+
+    "NSF Employer - Arrear": ("NSF Employer", "NSFERA"),
+
+    "HRDC Training Levy - Arrear": ("HRDC Training Levy", "HRDCA"),
+
+    "PRGF Employer - Arrear": ("PRGF Employer", "PRGFA"),
+}
+
+
+for arrear_name, (
+    regular_name,
+    abbreviation,
+) in ARREAR_STATUTORY_COMPONENTS.items():
+
+    STATUTORY_SALARY_COMPONENTS[arrear_name] = {
+
+        **STATUTORY_SALARY_COMPONENTS[regular_name],
+
+        "salary_component_abbr": abbreviation,
+        "description": arrear_name,
+
+        "depends_on_payment_days": 0,
+        "statistical_component": 0,
+        "do_not_include_in_total": 0,
+        "do_not_include_in_accounts": 0,
+        "remove_if_zero_valued": 1,
+
+        "is_income_tax_component": 0,
+        "variable_based_on_taxable_salary": 0,
+
+        "custom_mauritius_csg_treatment": "",
+        "custom_mauritius_nsf_base": 0,
+        "custom_mauritius_hrdc_levy_base": 0,
+        "custom_mauritius_prgf_base": 0,
+        "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    }
+
+
+STATUTORY_SALARY_COMPONENTS["Arrear"] = {
+
+    "type": "Earning",
+    "salary_component_abbr": "A",
+    "description": "Mauritius Historical Salary Arrear",
+
+    "is_tax_applicable": 1,
+    "depends_on_payment_days": 0,
+    "remove_if_zero_valued": 1,
+
+    "statistical_component": 0,
+    "do_not_include_in_total": 0,
+    "do_not_include_in_accounts": 0,
+
+    "round_to_the_nearest_integer": 0,
+    "amount_based_on_formula": 0,
+
+    "custom_mauritius_csg_treatment": "",
+    "custom_mauritius_transport_treatment": "",
+    "custom_mauritius_nsf_base": 0,
+    "custom_mauritius_hrdc_levy_base": 0,
+    "custom_mauritius_prgf_base": 0,
+    "custom_mauritius_eoy_bonus_qualifying_earning": 0,
 }
 
 
@@ -201,6 +298,8 @@ DEFAULT_MAURITIUS_RULE_SET_2026_2027 = {
         "Mauritius Payroll calculation engine."
     ),
     "paye_periods": 13,
+    "paye_no_edf_monthly_threshold": 38462,
+    "paye_no_edf_default_rate": 15.0,
     "csg_threshold": 50000,
     "csg_employee_lower_rate": 1.5,
     "csg_employee_upper_rate": 3.0,
@@ -218,11 +317,12 @@ DEFAULT_MAURITIUS_RULE_SET_2026_2027 = {
     "hrdc_rate": 1.5,
     "hrdc_minimum_age": 18,
     "hrdc_final_retirement_age": 70,
-    "fsc_rate": 15.0,
+    "fsc_rate": 0.0,
     "eoy_workers_rights_basic_threshold": 100000,
     "transport_private_car_basic_percent": 25.0,
     "transport_private_car_max_exemption": 20000,
     "overtime_general_hourly_divisor": 195,
+    "overtime_normal_working_hours_per_day": 8,
     "overtime_garde_malade_hourly_divisor": 312,
     "overtime_weekday_multiplier": 1.5,
     "overtime_public_holiday_normal_multiplier": 2.0,
@@ -276,13 +376,61 @@ DEFAULT_MAURITIUS_REFERENCE_RATES_2026_2027 = [
 ]
 
 
+def correct_obsolete_individual_fsc_rates():
+    """
+    Finance Act 2026:
+    Individual FSC is restricted to income year 2025-2026.
+
+    Correct obsolete FSC rates without changing historical
+    thresholds or other statutory configuration.
+    """
+
+    from frappe.utils import flt
+
+    rule_sets = frappe.get_all(
+        "Mauritius Statutory Rule Set",
+        filters={
+            "effective_from": [">=", "2026-07-01"],
+            "fsc_rate": ["!=", 0],
+        },
+        fields=["name", "fsc_rate"],
+    )
+
+    for row in rule_sets:
+        if flt(row.fsc_rate) == 0:
+            continue
+
+        doc = frappe.get_doc(
+            "Mauritius Statutory Rule Set",
+            row.name,
+        )
+
+        old_rate = doc.fsc_rate
+
+        doc.fsc_rate = 0
+
+        doc.save(ignore_permissions=True)
+
+        frappe.clear_document_cache(
+            "Mauritius Statutory Rule Set",
+            doc.name,
+        )
+
+        print(
+            f"Corrected obsolete individual FSC rate: "
+            f"{doc.name}: {old_rate}% -> 0%"
+        )
+
+
 def ensure_default_statutory_rule_sets():
     """
-    Seed the validated Mauritius 2026-2027 statutory rule set.
+    Seed the Mauritius 2026-2027 statutory rule set.
 
-    Existing rule sets are intentionally left untouched so that
-    future migrations never overwrite live statutory configuration.
+    Preserve existing statutory configuration except for
+    targeted corrections required by legislation.
     """
+
+    correct_obsolete_individual_fsc_rates()
 
     rule_set_name = "Mauritius 2026-2027"
 
@@ -299,16 +447,19 @@ def ensure_default_statutory_rule_sets():
         }
     )
 
-    for period_number, threshold_amount in (
-        DEFAULT_MAURITIUS_FSC_THRESHOLDS_2026_2027
-    ):
-        doc.append(
-            "fsc_thresholds",
-            {
-                "period_number": period_number,
-                "threshold_amount": threshold_amount,
-            },
-        )
+    # Historical FSC thresholds are preserved on existing
+    # Rule Sets. New 2026-2027 Rule Sets do not require them.
+    if doc.fsc_rate:
+        for period_number, threshold_amount in (
+            DEFAULT_MAURITIUS_FSC_THRESHOLDS_2026_2027
+        ):
+            doc.append(
+                "fsc_thresholds",
+                {
+                    "period_number": period_number,
+                    "threshold_amount": threshold_amount,
+                },
+            )
 
     for reference_rate in (
         DEFAULT_MAURITIUS_REFERENCE_RATES_2026_2027

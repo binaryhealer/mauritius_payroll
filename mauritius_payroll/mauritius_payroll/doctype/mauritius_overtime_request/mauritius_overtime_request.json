@@ -153,14 +153,16 @@
    "fieldtype": "Float",
    "label": "Public Holiday Normal Hours",
    "precision": "2",
-   "depends_on": "eval:doc.day_classification=='Public Holiday'"
+   "depends_on": "eval:doc.day_classification=='Public Holiday'",
+   "read_only": 1
   },
   {
    "fieldname": "public_holiday_overtime_hours",
    "fieldtype": "Float",
    "label": "Public Holiday Overtime Hours",
    "precision": "2",
-   "depends_on": "eval:doc.day_classification=='Public Holiday'"
+   "depends_on": "eval:doc.day_classification=='Public Holiday'",
+   "read_only": 1
   },
   {
    "fieldname": "request_section",

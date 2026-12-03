@@ -142,6 +142,14 @@ class MauritiusPayrollCompanySetup(Document):
             "Fair Share Contribution": self.fsc_payable_account,
         }
 
+        employee_deductions.update({
+            "CSG Employee - Arrear":
+                self.csg_payable_account,
+
+            "NSF Employee - Arrear":
+                self.nsf_payable_account,
+        })
+
         for component_name, payable_account in (
             employee_deductions.items()
         ):
@@ -174,6 +182,21 @@ class MauritiusPayrollCompanySetup(Document):
                 self.prgf_payable_account,
             ),
         }
+
+        employer_contributions.update({
+
+            "CSG Employer - Arrear":
+                employer_contributions["CSG Employer"],
+
+            "NSF Employer - Arrear":
+                employer_contributions["NSF Employer"],
+
+            "HRDC Training Levy - Arrear":
+                employer_contributions["HRDC Training Levy"],
+
+            "PRGF Employer - Arrear":
+                employer_contributions["PRGF Employer"],
+        })
 
         for component_name, accounts in (
             employer_contributions.items()
@@ -600,6 +623,46 @@ class MauritiusPayrollCompanySetup(Document):
 
             needs_update = False
 
+            bus_fare_row = next(
+                (
+                    row
+                    for row in structure.earnings
+                    if row.salary_component == "Bus Fare"
+                ),
+                None,
+            )
+
+            if not bus_fare_row:
+                if structure.docstatus == 1:
+                    frappe.get_doc({
+                        "doctype": "Salary Detail",
+                        "parent": structure.name,
+                        "parenttype": "Salary Structure",
+                        "parentfield": "earnings",
+                        "idx": len(structure.earnings) + 1,
+                        "salary_component": "Bus Fare",
+                        "amount": 0,
+                        "formula": "",
+                        "amount_based_on_formula": 0,
+                        "statistical_component": 0,
+                        "depends_on_payment_days": 0,
+                        "condition": "",
+                    }).insert(ignore_permissions=True)
+                else:
+                    structure.append(
+                        "earnings",
+                        {
+                            "salary_component": "Bus Fare",
+                            "amount": 0,
+                            "formula": "",
+                            "amount_based_on_formula": 0,
+                            "statistical_component": 0,
+                            "depends_on_payment_days": 0,
+                            "condition": "",
+                        },
+                    )
+                    needs_update = True
+
             if not basic_row.amount_based_on_formula:
                 basic_row.amount_based_on_formula = 1
                 needs_update = True
@@ -674,6 +737,19 @@ class MauritiusPayrollCompanySetup(Document):
                 "amount_based_on_formula": 1,
                 "statistical_component": 0,
                 "depends_on_payment_days": 1,
+                "condition": "",
+            },
+        )
+
+        doc.append(
+            "earnings",
+            {
+                "salary_component": "Bus Fare",
+                "amount": 0,
+                "formula": "",
+                "amount_based_on_formula": 0,
+                "statistical_component": 0,
+                "depends_on_payment_days": 0,
                 "condition": "",
             },
         )
@@ -997,6 +1073,21 @@ class MauritiusPayrollCompanySetup(Document):
                 self.payroll_payable_account,
             ),
         }
+
+        for regular_component in (
+
+            "CSG Employee",
+            "CSG Employer",
+            "NSF Employee",
+            "NSF Employer",
+            "HRDC Training Levy",
+            "PRGF Employer",
+
+        ):
+
+            expected_mappings[
+                regular_component + " - Arrear"
+            ] = expected_mappings[regular_component]
 
         mapping_errors = []
 

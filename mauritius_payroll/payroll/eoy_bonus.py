@@ -6,73 +6,48 @@ from mauritius_payroll.payroll.statutory_rules import (
 )
 
 
+from mauritius_payroll.payroll.payroll_opening import (
+    get_eoy_payroll_opening,
+    get_submitted_payroll_opening,
+    validate_pending_payroll_opening,
+    lock_payroll_employee,
+)
+
+
 EOY_QUALIFYING_FIELD = "custom_mauritius_eoy_bonus_qualifying_earning"
 
 
-def is_employee_employed_at_year_end(employee, year):
-    year_end = getdate(f"{int(year)}-12-31")
-
-    data = frappe.db.get_value(
-        "Employee",
-        employee,
-        [
-            "date_of_joining",
-            "contract_end_date",
-            "relieving_date",
-            "date_of_retirement",
-        ],
-        as_dict=True,
-    )
-
+def is_employee_employed_at_year_end(employee, year, for_update=False):
+    year_end = getdate(f'{int(year)}-12-31')
+    data = frappe.db.get_value('Employee', employee, ['date_of_joining', 'contract_end_date', 'relieving_date', 'date_of_retirement'], as_dict=True, for_update=for_update)
     if not data:
-        frappe.throw(f"Employee {employee} was not found.")
-
+        frappe.throw(f'Employee {employee} was not found.')
     if data.date_of_joining and getdate(data.date_of_joining) > year_end:
         return False
-
-    for fieldname in ["contract_end_date", "relieving_date", "date_of_retirement"]:
+    for fieldname in ['contract_end_date', 'relieving_date', 'date_of_retirement']:
         value = data.get(fieldname)
         if value and getdate(value) < year_end:
             return False
-
     return True
 
 
-def get_mauritius_eoy_qualifying_earnings(employee, year):
+def get_mauritius_eoy_qualifying_earnings(employee, year, for_update=False):
     year = int(year)
-    start_date = f"{year}-01-01"
-    end_date = f"{year}-12-31"
-
-    salary_slips = frappe.get_all(
-        "Salary Slip",
-        filters=[
-            ["Salary Slip", "employee", "=", employee],
-            ["Salary Slip", "docstatus", "=", 1],
-            ["Salary Slip", "start_date", "<=", end_date],
-            ["Salary Slip", "end_date", ">=", start_date],
-        ],
-        pluck="name",
-    )
-
-    total = 0
-
+    start_date = f'{year}-01-01'
+    end_date = f'{year}-12-31'
+    salary_slips = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', end_date], ['Salary Slip', 'end_date', '>=', start_date]], pluck=True, fieldname='name', for_update=for_update)
+    opening = get_eoy_payroll_opening(employee, year, for_update=for_update)
+    total = flt(opening.qualifying_earnings)
     for salary_slip_name in salary_slips:
-        salary_slip = frappe.get_doc("Salary Slip", salary_slip_name)
-
-        for row in salary_slip.get("earnings", []):
-            qualifies = frappe.get_cached_value(
-                "Salary Component",
-                row.salary_component,
-                EOY_QUALIFYING_FIELD,
-            )
-
+        salary_slip = frappe.get_doc('Salary Slip', salary_slip_name, for_update=for_update)
+        for row in salary_slip.get('earnings', []):
+            qualifies = frappe.get_cached_value('Salary Component', row.salary_component, EOY_QUALIFYING_FIELD)
             if qualifies:
                 total += flt(row.amount)
-
     return total
 
 
-def get_mauritius_eoy_year_end_draft_salary_slip(employee, year):
+def get_mauritius_eoy_year_end_draft_salary_slip(employee, year, for_update=False):
     """
     Return the single Draft Salary Slip covering 31 December for an employee.
 
@@ -81,47 +56,23 @@ def get_mauritius_eoy_year_end_draft_salary_slip(employee, year):
 
     Multiple year-end Draft Salary Slips are treated as a data error.
     """
-
     year = int(year)
-    year_end = getdate(f"{year}-12-31")
-
-    submitted = frappe.get_all(
-        "Salary Slip",
-        filters=[
-            ["Salary Slip", "employee", "=", employee],
-            ["Salary Slip", "docstatus", "=", 1],
-            ["Salary Slip", "start_date", "<=", year_end],
-            ["Salary Slip", "end_date", ">=", year_end],
-        ],
-        pluck="name",
-        limit=1,
-    )
-
+    year_end = getdate(f'{year}-12-31')
+    submitted = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', year_end], ['Salary Slip', 'end_date', '>=', year_end]], pluck=True, limit=1, fieldname='name', for_update=for_update)
     if submitted:
         return None
-
-    drafts = frappe.get_all(
-        "Salary Slip",
-        filters=[
-            ["Salary Slip", "employee", "=", employee],
-            ["Salary Slip", "docstatus", "=", 0],
-            ["Salary Slip", "start_date", "<=", year_end],
-            ["Salary Slip", "end_date", ">=", year_end],
-        ],
-        pluck="name",
-    )
-
+    drafts = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 0], ['Salary Slip', 'start_date', '<=', year_end], ['Salary Slip', 'end_date', '>=', year_end]], pluck=True, fieldname='name', for_update=for_update)
     if len(drafts) > 1:
-        frappe.throw(
-            "Multiple Draft Salary Slips cover 31 December. "
-            "Keep only one year-end Draft Salary Slip before EOY processing.",
-            frappe.ValidationError,
-        )
-
+        frappe.throw('Multiple Draft Salary Slips cover 31 December. Keep only one year-end Draft Salary Slip before EOY processing.', frappe.ValidationError)
+    if drafts:
+        opening = get_eoy_payroll_opening(employee, year, for_update=for_update)
+        december = year_end.strftime('%Y-%m')
+        if december in opening.historical_months:
+            frappe.throw('December Draft Salary Slip overlaps with imported payroll history.')
     return drafts[0] if drafts else None
 
 
-def get_mauritius_eoy_year_end_draft_qualifying_earnings(employee, year):
+def get_mauritius_eoy_year_end_draft_qualifying_earnings(employee, year, for_update=False):
     """
     Return EOY-qualifying earnings from the single valid year-end Draft
     Salary Slip, if one exists.
@@ -129,36 +80,19 @@ def get_mauritius_eoy_year_end_draft_qualifying_earnings(employee, year):
     Submitted Salary Slips remain the normal source of qualifying earnings.
     This helper is only for the controlled year-end Draft workflow.
     """
-
-    draft_salary_slip = get_mauritius_eoy_year_end_draft_salary_slip(
-        employee,
-        year,
-    )
-
+    draft_salary_slip = get_mauritius_eoy_year_end_draft_salary_slip(employee, year, for_update=for_update)
     if not draft_salary_slip:
         return 0.0
-
-    salary_slip = frappe.get_doc(
-        "Salary Slip",
-        draft_salary_slip,
-    )
-
+    salary_slip = frappe.get_doc('Salary Slip', draft_salary_slip, for_update=for_update)
     total = 0.0
-
-    for row in salary_slip.get("earnings", []):
-        qualifies = frappe.get_cached_value(
-            "Salary Component",
-            row.salary_component,
-            EOY_QUALIFYING_FIELD,
-        )
-
+    for row in salary_slip.get('earnings', []):
+        qualifies = frappe.get_cached_value('Salary Component', row.salary_component, EOY_QUALIFYING_FIELD)
         if qualifies:
             total += flt(row.amount)
-
     return total
 
 
-def get_mauritius_eoy_preview_qualifying_earnings(employee, year):
+def get_mauritius_eoy_preview_qualifying_earnings(employee, year, for_update=False):
     """
     Return qualifying earnings for EOY preview.
 
@@ -166,453 +100,250 @@ def get_mauritius_eoy_preview_qualifying_earnings(employee, year):
     If no submitted Salary Slip covers 31 December, one valid
     year-end Draft Salary Slip may contribute its qualifying earnings.
     """
-
-    submitted_earnings = get_mauritius_eoy_qualifying_earnings(
-        employee,
-        year,
-    )
-
-    draft_earnings = (
-        get_mauritius_eoy_year_end_draft_qualifying_earnings(
-            employee,
-            year,
-        )
-    )
-
+    submitted_earnings = get_mauritius_eoy_qualifying_earnings(employee, year, for_update=for_update)
+    draft_earnings = get_mauritius_eoy_year_end_draft_qualifying_earnings(employee, year, for_update=for_update)
     return flt(submitted_earnings + draft_earnings)
 
 
-def get_mauritius_eoy_monthly_basic_salary(employee, year):
-    year_end = f"{int(year)}-12-31"
-
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": employee,
-            "docstatus": 1,
-            "from_date": ["<=", year_end],
-        },
-        fields=["base"],
-        order_by="from_date desc",
-        limit=1,
-    )
-
+def get_mauritius_eoy_monthly_basic_salary(employee, year, for_update=False):
+    year_end = f'{int(year)}-12-31'
+    assignments = frappe.db.get_values('Salary Structure Assignment', filters={'employee': employee, 'docstatus': 1, 'from_date': ['<=', year_end]}, fieldname=['base'], order_by='from_date desc', limit=1, as_dict=True, for_update=for_update)
     if not assignments:
-        frappe.throw(
-            "A submitted Salary Structure Assignment is required to determine the Mauritius EOY bonus regime."
-        )
-
+        frappe.throw('A submitted Salary Structure Assignment is required to determine the Mauritius EOY bonus regime.')
     return flt(assignments[0].base)
 
 
-def get_mauritius_eoy_regime(employee, year):
-    monthly_basic_salary = get_mauritius_eoy_monthly_basic_salary(employee, year)
-
-    year_end = getdate(f"{int(year)}-12-31")
+def get_mauritius_eoy_regime(employee, year, for_update=False):
+    monthly_basic_salary = get_mauritius_eoy_monthly_basic_salary(employee, year, for_update=for_update)
+    year_end = getdate(f'{int(year)}-12-31')
     rules = get_mauritius_statutory_rule_set(year_end)
-
-    workers_rights_threshold = flt(
-        rules.eoy_workers_rights_basic_threshold
-    )
-
+    workers_rights_threshold = flt(rules.eoy_workers_rights_basic_threshold)
     if monthly_basic_salary <= workers_rights_threshold:
-        return "Workers Rights Act"
+        return 'Workers Rights Act'
+    return 'End of Year Gratuity Act'
 
-    return "End of Year Gratuity Act"
 
-
-def get_mauritius_eoy_months_in_service(employee, year):
+def get_mauritius_eoy_months_in_service(employee, year, for_update=False):
     year = int(year)
-    year_start = getdate(f"{year}-01-01")
-    year_end = getdate(f"{year}-12-31")
-
-    data = frappe.db.get_value(
-        "Employee",
-        employee,
-        ["date_of_joining", "contract_end_date", "relieving_date", "date_of_retirement"],
-        as_dict=True,
-    )
-
+    year_start = getdate(f'{year}-01-01')
+    year_end = getdate(f'{year}-12-31')
+    data = frappe.db.get_value('Employee', employee, ['date_of_joining', 'contract_end_date', 'relieving_date', 'date_of_retirement'], as_dict=True, for_update=for_update)
     if not data or not data.date_of_joining:
-        frappe.throw("Date of Joining is required to calculate Mauritius End of Year Gratuity.")
-
+        frappe.throw('Date of Joining is required to calculate Mauritius End of Year Gratuity.')
     service_start = max(getdate(data.date_of_joining), year_start)
     service_end = year_end
-
-    for fieldname in ["contract_end_date", "relieving_date", "date_of_retirement"]:
+    for fieldname in ['contract_end_date', 'relieving_date', 'date_of_retirement']:
         value = data.get(fieldname)
         if value:
             service_end = min(service_end, getdate(value))
-
     if service_start > service_end:
         return 0
-
     if service_start > year_start and service_start.day != 1:
-        frappe.throw(
-            "Employee joined partway through a month. Review End of Year Gratuity month-count treatment before processing."
-        )
-
+        frappe.throw('Employee joined partway through a month. Review End of Year Gratuity month-count treatment before processing.')
     if service_end < year_end and service_end != get_last_day(service_end):
-        frappe.throw(
-            "Employee left partway through a month. Review End of Year Gratuity month-count treatment before processing."
-        )
-
-    return ((service_end.year - service_start.year) * 12) + service_end.month - service_start.month + 1
+        frappe.throw('Employee left partway through a month. Review End of Year Gratuity month-count treatment before processing.')
+    return (service_end.year - service_start.year) * 12 + service_end.month - service_start.month + 1
 
 
-def calculate_mauritius_eoy_gratuity(employee, year):
-    if not is_employee_employed_at_year_end(employee, year):
-        frappe.throw(
-            "This gratuity calculation currently supports employees still employed at 31 December only."
-        )
-
-    monthly_basic_salary = get_mauritius_eoy_monthly_basic_salary(employee, year)
-    months_in_service = get_mauritius_eoy_months_in_service(employee, year)
-    precision = frappe.get_precision("Salary Detail", "amount") or 2
-
+def calculate_mauritius_eoy_gratuity(employee, year, for_update=False):
+    if not is_employee_employed_at_year_end(employee, year, for_update=for_update):
+        frappe.throw('This gratuity calculation currently supports employees still employed at 31 December only.')
+    monthly_basic_salary = get_mauritius_eoy_monthly_basic_salary(employee, year, for_update=for_update)
+    months_in_service = get_mauritius_eoy_months_in_service(employee, year, for_update=for_update)
+    precision = frappe.get_precision('Salary Detail', 'amount') or 2
     return flt(monthly_basic_salary * months_in_service / 12, precision)
 
 
-def calculate_mauritius_statutory_eoy_bonus(employee, year):
-    qualifying_earnings = get_mauritius_eoy_qualifying_earnings(employee, year)
-    precision = frappe.get_precision("Salary Detail", "amount") or 2
+def calculate_mauritius_statutory_eoy_bonus(employee, year, for_update=False):
+    qualifying_earnings = get_mauritius_eoy_qualifying_earnings(employee, year, for_update=for_update)
+    precision = frappe.get_precision('Salary Detail', 'amount') or 2
     return flt(qualifying_earnings / 12, precision)
 
 
 EOY_BONUS_COMPONENT = "Statutory EOY Bonus"
 
 
-def get_mauritius_eoy_bonus_already_paid(employee, year):
+def get_mauritius_eoy_bonus_already_paid(employee, year, for_update=False):
     year = int(year)
-    start_date = f"{year}-01-01"
-    end_date = f"{year}-12-31"
-
-    salary_slips = frappe.get_all(
-        "Salary Slip",
-        filters=[
-            ["Salary Slip", "employee", "=", employee],
-            ["Salary Slip", "docstatus", "=", 1],
-            ["Salary Slip", "start_date", "<=", end_date],
-            ["Salary Slip", "end_date", ">=", start_date],
-        ],
-        pluck="name",
-    )
-
-    total = 0
-
+    start_date = f'{year}-01-01'
+    end_date = f'{year}-12-31'
+    salary_slips = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', end_date], ['Salary Slip', 'end_date', '>=', start_date]], pluck=True, fieldname='name', for_update=for_update)
+    opening = get_eoy_payroll_opening(employee, year, for_update=for_update)
+    total = flt(opening.bonus_already_paid)
     for salary_slip_name in salary_slips:
-        salary_slip = frappe.get_doc("Salary Slip", salary_slip_name)
-        for row in salary_slip.get("earnings", []):
+        salary_slip = frappe.get_doc('Salary Slip', salary_slip_name, for_update=for_update)
+        for row in salary_slip.get('earnings', []):
             if row.salary_component == EOY_BONUS_COMPONENT:
                 total += flt(row.amount)
-
     return total
 
 
-def get_mauritius_eoy_bonus_pending_additional_salary(employee, year):
+def get_mauritius_eoy_bonus_pending_additional_salary(employee, year, for_update=False):
     """
     Sum active EOY Bonus Additional Salary records for the year
     that have not yet been included in a submitted Salary Slip.
     """
-
     year = int(year)
-    start_date = f"{year}-01-01"
-    end_date = f"{year}-12-31"
-
-    additional_salaries = frappe.get_all(
-        "Additional Salary",
-        filters=[
-            ["Additional Salary", "employee", "=", employee],
-            ["Additional Salary", "salary_component", "=", EOY_BONUS_COMPONENT],
-            ["Additional Salary", "docstatus", "!=", 2],
-            ["Additional Salary", "disabled", "=", 0],
-            ["Additional Salary", "is_recurring", "=", 0],
-            ["Additional Salary", "payroll_date", "between", [start_date, end_date]],
-        ],
-        fields=["name", "amount"],
-    )
-
+    start_date = f'{year}-01-01'
+    end_date = f'{year}-12-31'
+    additional_salaries = frappe.db.get_values('Additional Salary', filters=[['Additional Salary', 'employee', '=', employee], ['Additional Salary', 'salary_component', '=', EOY_BONUS_COMPONENT], ['Additional Salary', 'docstatus', '!=', 2], ['Additional Salary', 'disabled', '=', 0], ['Additional Salary', 'is_recurring', '=', 0], ['Additional Salary', 'payroll_date', 'between', [start_date, end_date]]], fieldname=['name', 'amount'], as_dict=True, for_update=for_update)
     if not additional_salaries:
         return 0.0
-
-    additional_salary_names = [
-        d.name for d in additional_salaries
-    ]
-
-    salary_slips = frappe.get_all(
-        "Salary Slip",
-        filters=[
-            ["Salary Slip", "employee", "=", employee],
-            ["Salary Slip", "docstatus", "=", 1],
-            ["Salary Slip", "start_date", "<=", end_date],
-            ["Salary Slip", "end_date", ">=", start_date],
-        ],
-        pluck="name",
-    )
-
+    additional_salary_names = [d.name for d in additional_salaries]
+    salary_slips = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', end_date], ['Salary Slip', 'end_date', '>=', start_date]], pluck=True, fieldname='name', for_update=for_update)
     consumed_additional_salaries = set()
-
     if salary_slips:
-        consumed_additional_salaries = set(
-            frappe.get_all(
-                "Salary Detail",
-                filters=[
-                    ["Salary Detail", "parenttype", "=", "Salary Slip"],
-                    ["Salary Detail", "parentfield", "=", "earnings"],
-                    ["Salary Detail", "parent", "in", salary_slips],
-                    ["Salary Detail", "salary_component", "=", EOY_BONUS_COMPONENT],
-                    ["Salary Detail", "additional_salary", "in", additional_salary_names],
-                ],
-                pluck="additional_salary",
-            )
-        )
-
-    return sum(
-        flt(d.amount)
-        for d in additional_salaries
-        if d.name not in consumed_additional_salaries
-    )
+        consumed_additional_salaries = set(frappe.db.get_values('Salary Detail', filters=[['Salary Detail', 'parenttype', '=', 'Salary Slip'], ['Salary Detail', 'parentfield', '=', 'earnings'], ['Salary Detail', 'parent', 'in', salary_slips], ['Salary Detail', 'salary_component', '=', EOY_BONUS_COMPONENT], ['Salary Detail', 'additional_salary', 'in', additional_salary_names]], pluck=True, fieldname='additional_salary', for_update=for_update))
+    return sum((flt(d.amount) for d in additional_salaries if d.name not in consumed_additional_salaries))
 
 
-def preview_mauritius_statutory_eoy_bonus(employee, year):
-    precision = frappe.get_precision("Salary Detail", "amount") or 2
-    qualifying_earnings = get_mauritius_eoy_preview_qualifying_earnings(
-        employee,
-        year,
-    )
-    regime = get_mauritius_eoy_regime(employee, year)
-    already_paid = get_mauritius_eoy_bonus_already_paid(employee, year)
-    pending_additional_salary = get_mauritius_eoy_bonus_pending_additional_salary(
-        employee,
-        year,
-    )
-    employed_at_year_end = is_employee_employed_at_year_end(employee, year)
-
+def preview_mauritius_statutory_eoy_bonus(employee, year, for_update=False):
+    precision = frappe.get_precision('Salary Detail', 'amount') or 2
+    qualifying_earnings = get_mauritius_eoy_preview_qualifying_earnings(employee, year, for_update=for_update)
+    regime = get_mauritius_eoy_regime(employee, year, for_update=for_update)
+    already_paid = get_mauritius_eoy_bonus_already_paid(employee, year, for_update=for_update)
+    pending_additional_salary = get_mauritius_eoy_bonus_pending_additional_salary(employee, year, for_update=for_update)
+    employed_at_year_end = is_employee_employed_at_year_end(employee, year, for_update=for_update)
     if not employed_at_year_end:
-        processing_status = "Manual Review - Exit Case"
+        processing_status = 'Manual Review - Exit Case'
         entitlement = None
         balance_due = None
         available_to_generate = None
         excess_paid = None
-    elif regime == "Workers Rights Act":
-        processing_status = "Ready"
+    elif regime == 'Workers Rights Act':
+        processing_status = 'Ready'
         entitlement = flt(qualifying_earnings / 12, precision)
         balance_due = flt(max(entitlement - already_paid, 0), precision)
-        available_to_generate = flt(
-            max(entitlement - already_paid - pending_additional_salary, 0),
-            precision,
-        )
+        available_to_generate = flt(max(entitlement - already_paid - pending_additional_salary, 0), precision)
         excess_paid = flt(max(already_paid - entitlement, 0), precision)
-
         if excess_paid > 0:
-            processing_status = "Manual Review - EOY Already Overpaid"
+            processing_status = 'Manual Review - EOY Already Overpaid'
         elif pending_additional_salary > balance_due:
-            processing_status = "Manual Review - Pending EOY Exceeds Balance"
-    elif regime == "End of Year Gratuity Act":
-        processing_status = "Ready"
-        entitlement = calculate_mauritius_eoy_gratuity(employee, year)
+            processing_status = 'Manual Review - Pending EOY Exceeds Balance'
+    elif regime == 'End of Year Gratuity Act':
+        processing_status = 'Ready'
+        entitlement = calculate_mauritius_eoy_gratuity(employee, year, for_update=for_update)
         balance_due = flt(max(entitlement - already_paid, 0), precision)
-        available_to_generate = flt(
-            max(entitlement - already_paid - pending_additional_salary, 0),
-            precision,
-        )
+        available_to_generate = flt(max(entitlement - already_paid - pending_additional_salary, 0), precision)
         excess_paid = flt(max(already_paid - entitlement, 0), precision)
-
         if excess_paid > 0:
-            processing_status = "Manual Review - EOY Already Overpaid"
+            processing_status = 'Manual Review - EOY Already Overpaid'
         elif pending_additional_salary > balance_due:
-            processing_status = "Manual Review - Pending EOY Exceeds Balance"
+            processing_status = 'Manual Review - Pending EOY Exceeds Balance'
     else:
-        processing_status = "Manual Review"
+        processing_status = 'Manual Review'
         entitlement = None
         balance_due = None
         available_to_generate = None
         excess_paid = None
-
-    return {
-        "employee": employee,
-        "year": int(year),
-        "employed_at_year_end": employed_at_year_end,
-        "regime": regime,
-        "processing_status": processing_status,
-        "qualifying_earnings": qualifying_earnings,
-        "entitlement": entitlement,
-        "already_paid": already_paid,
-        "pending_additional_salary": pending_additional_salary,
-        "balance_due": balance_due,
-        "available_to_generate": available_to_generate,
-        "excess_paid": excess_paid,
-    }
+    return {'employee': employee, 'year': int(year), 'employed_at_year_end': employed_at_year_end, 'regime': regime, 'processing_status': processing_status, 'qualifying_earnings': qualifying_earnings, 'entitlement': entitlement, 'already_paid': already_paid, 'pending_additional_salary': pending_additional_salary, 'balance_due': balance_due, 'available_to_generate': available_to_generate, 'excess_paid': excess_paid}
 
 
 
-def preview_mauritius_eoy_bonus_company(company, year):
+def preview_mauritius_eoy_bonus_company(company, year, employee_name=None, for_update=False):
     year = int(year)
-    year_start = getdate(f"{year}-01-01")
-    year_end = getdate(f"{year}-12-31")
-
-    employees = frappe.get_all(
-        "Employee",
-        filters={"company": company},
-        fields=[
-            "name",
-            "employee_name",
-            "date_of_joining",
-            "relieving_date",
-        ],
-        order_by="name",
-    )
-
+    year_start = getdate(f'{year}-01-01')
+    year_end = getdate(f'{year}-12-31')
+    employee_filters = {'company': company}
+    if employee_name:
+        employee_filters['name'] = employee_name
+    if for_update and (not employee_name):
+        frappe.throw('Locked EOY calculation requires one employee.')
+    employees = frappe.db.get_values('Employee', filters=employee_filters, fieldname=['name', 'employee_name', 'date_of_joining', 'relieving_date'], order_by='name', as_dict=True, for_update=for_update)
     results = []
-
     for employee in employees:
         if employee.date_of_joining and getdate(employee.date_of_joining) > year_end:
             continue
-
         if employee.relieving_date and getdate(employee.relieving_date) < year_start:
             continue
-
-        salary_slips = frappe.get_all(
-            "Salary Slip",
-            filters={
-                "employee": employee.name,
-                "docstatus": 1,
-                "start_date": ["between", [year_start, year_end]],
-            },
-            fields=["start_date"],
-        )
-
-        actual_payroll_months = sorted({
-            getdate(d.start_date).strftime("%Y-%m")
-            for d in salary_slips
-        })
-
+        salary_slips = frappe.db.get_values('Salary Slip', filters={'employee': employee.name, 'docstatus': 1, 'start_date': ['between', [year_start, year_end]]}, fieldname=['start_date'], as_dict=True, for_update=for_update)
+        actual_payroll_months = sorted({getdate(d.start_date).strftime('%Y-%m') for d in salary_slips})
         year_end_draft_salary_slip = None
-
         try:
-            year_end_draft_salary_slip = (
-                get_mauritius_eoy_year_end_draft_salary_slip(
-                    employee.name,
-                    year,
-                )
-            )
-
+            validate_pending_payroll_opening(employee.name, company, for_update=for_update)
+            opening = get_eoy_payroll_opening(employee.name, year, for_update=for_update)
+            historical_months = opening.historical_months
+            overlapping_months = sorted(set(actual_payroll_months) & set(historical_months))
+            if overlapping_months:
+                frappe.throw('Historical payroll overlaps with submitted Salary Slips: ' + ', '.join(overlapping_months))
+            actual_payroll_months = sorted(set(actual_payroll_months) | set(historical_months))
+            year_end_draft_salary_slip = get_mauritius_eoy_year_end_draft_salary_slip(employee.name, year, for_update=for_update)
             if year_end_draft_salary_slip:
-                year_end_month = year_end.strftime("%Y-%m")
-
+                year_end_month = year_end.strftime('%Y-%m')
                 if year_end_month not in actual_payroll_months:
                     actual_payroll_months.append(year_end_month)
                     actual_payroll_months.sort()
-
-            expected_payroll_months = get_mauritius_eoy_months_in_service(
-                employee.name,
-                year,
-            )
-
+            expected_payroll_months = get_mauritius_eoy_months_in_service(employee.name, year, for_update=for_update)
             service_start = max(getdate(employee.date_of_joining), year_start)
             start_month_index = service_start.year * 12 + service_start.month - 1
-
-            expected_month_list = [
-                f"{(start_month_index + offset) // 12:04d}-{((start_month_index + offset) % 12) + 1:02d}"
-                for offset in range(expected_payroll_months)
-            ]
-
-            missing_payroll_months = [
-                month
-                for month in expected_month_list
-                if month not in actual_payroll_months
-            ]
-
-            row = preview_mauritius_statutory_eoy_bonus(employee.name, year)
-            row["employee_name"] = employee.employee_name
-            row["salary_slip_count"] = (
-                len(salary_slips)
-                + (1 if year_end_draft_salary_slip else 0)
-            )
-            row["actual_payroll_months"] = len(actual_payroll_months)
-            row["expected_payroll_months"] = expected_payroll_months
-            row["missing_payroll_months"] = missing_payroll_months
-
+            expected_month_list = [f'{(start_month_index + offset) // 12:04d}-{(start_month_index + offset) % 12 + 1:02d}' for offset in range(expected_payroll_months)]
+            missing_payroll_months = [month for month in expected_month_list if month not in actual_payroll_months]
+            row = preview_mauritius_statutory_eoy_bonus(employee.name, year, for_update=for_update)
+            row['employee_name'] = employee.employee_name
+            row['historical_payroll_months'] = len(historical_months)
+            row['historical_qualifying_earnings'] = flt(opening.qualifying_earnings)
+            row['historical_bonus_already_paid'] = flt(opening.bonus_already_paid)
+            row['salary_slip_count'] = len(salary_slips) + (1 if year_end_draft_salary_slip else 0)
+            row['actual_payroll_months'] = len(actual_payroll_months)
+            row['expected_payroll_months'] = expected_payroll_months
+            row['missing_payroll_months'] = missing_payroll_months
             if missing_payroll_months:
-                row["processing_status"] = "Manual Review - Incomplete Payroll History"
-                row["entitlement"] = None
-                row["balance_due"] = None
-                row["available_to_generate"] = None
-                row["excess_paid"] = None
+                row['processing_status'] = 'Manual Review - Incomplete Payroll History'
+                row['entitlement'] = None
+                row['balance_due'] = None
+                row['available_to_generate'] = None
+                row['excess_paid'] = None
         except frappe.ValidationError as exc:
-            row = {
-                "employee": employee.name,
-                "employee_name": employee.employee_name,
-                "year": year,
-                "processing_status": "Manual Review - Data Error",
-                "salary_slip_count": len(salary_slips),
-                "actual_payroll_months": len(actual_payroll_months),
-                "error": str(exc),
-            }
-
+            row = {'employee': employee.name, 'employee_name': employee.employee_name, 'year': year, 'processing_status': 'Manual Review - Data Error', 'salary_slip_count': len(salary_slips), 'actual_payroll_months': len(actual_payroll_months), 'error': str(exc)}
         results.append(row)
-
     return results
 
-def prepare_mauritius_eoy_bonus_additional_salary(employee, year, payroll_date):
+def prepare_mauritius_eoy_bonus_additional_salary(employee, year, payroll_date, for_update=False):
     """
     Prepare the values for a Mauritius statutory EOY bonus Additional Salary.
 
     This function is read-only. It does not insert or submit any document.
     """
-
     year = int(year)
     payroll_date = getdate(payroll_date)
-
     if payroll_date.year != year:
-        frappe.throw(
-            f"Payroll Date {payroll_date} must fall within EOY year {year}."
-        )
-
-    company = frappe.db.get_value("Employee", employee, "company")
-
+        frappe.throw(f'Payroll Date {payroll_date} must fall within EOY year {year}.')
+    company = frappe.db.get_value('Employee', employee, 'company', for_update=for_update)
     if not company:
-        frappe.throw(f"Employee {employee} was not found or has no Company.")
-
-    preview_rows = preview_mauritius_eoy_bonus_company(company, year)
-
-    preview = next(
-        (row for row in preview_rows if row.get("employee") == employee),
-        None,
+        frappe.throw(f'Employee {employee} was not found or has no Company.')
+    validate_pending_payroll_opening(employee, company, for_update=for_update)
+    opening = get_submitted_payroll_opening(employee, company, for_update=for_update)
+    if opening and payroll_date < getdate(opening.payroll_go_live_date):
+        frappe.throw('EOY Bonus payroll date cannot precede the Payroll Go-Live Date.')
+    preview_rows = preview_mauritius_eoy_bonus_company(company, year, employee_name=employee, for_update=for_update)
+    preview = next((row for row in preview_rows if row.get('employee') == employee), None)
+    if not preview:
+        frappe.throw(f'Employee {employee} is not eligible for EOY processing for {year}.')
+    if preview.get('processing_status') != 'Ready':
+        frappe.throw(f"EOY bonus cannot be prepared for {employee}: {preview.get('processing_status')}.")
+    amount = flt(preview.get('available_to_generate') or 0)
+    if amount <= 0:
+        frappe.throw(f'No EOY bonus amount is available to generate for {employee}.')
+    from mauritius_payroll.payroll.eoy_csg import (
+        prepare_eoy_csg_allocation,
     )
 
-    if not preview:
-        frappe.throw(
-            f"Employee {employee} is not eligible for EOY processing for {year}."
-        )
+    allocation = prepare_eoy_csg_allocation(
+        employee,
+        year,
+        amount,
+        preview,
+        for_update=for_update,
+    )
 
-    if preview.get("processing_status") != "Ready":
-        frappe.throw(
-            f"EOY bonus cannot be prepared for {employee}: "
-            f"{preview.get('processing_status')}."
-        )
+    values = {'doctype': 'Additional Salary', 'employee': employee, 'company': company, 'salary_component': EOY_BONUS_COMPONENT, 'payroll_date': payroll_date, 'amount': amount, 'is_recurring': 0, 'overwrite_salary_structure_amount': 0, 'deduct_full_tax_on_selected_payroll_date': 0, 'custom_mauritius_eoy_generated': 1, 'custom_mauritius_eoy_year': year, 'preview': preview}
 
-    amount = flt(preview.get("available_to_generate") or 0)
+    values.update({
+        "custom_mauritius_eoy_csg_base": allocation.csg_base,
+        "custom_mauritius_eoy_csg_base_verified": allocation.verified,
+    })
 
-    if amount <= 0:
-        frappe.throw(
-            f"No EOY bonus amount is available to generate for {employee}."
-        )
-
-    return {
-        "doctype": "Additional Salary",
-        "employee": employee,
-        "company": company,
-        "salary_component": EOY_BONUS_COMPONENT,
-        "payroll_date": payroll_date,
-        "amount": amount,
-        "is_recurring": 0,
-        "overwrite_salary_structure_amount": 0,
-        "deduct_full_tax_on_selected_payroll_date": 0,
-        "custom_mauritius_eoy_generated": 1,
-        "custom_mauritius_eoy_year": year,
-        "preview": preview,
-    }
+    return values
 
 def create_mauritius_eoy_bonus_additional_salary(employee, year, payroll_date):
     """
@@ -620,147 +351,57 @@ def create_mauritius_eoy_bonus_additional_salary(employee, year, payroll_date):
 
     The document is inserted as Draft only. It is not submitted.
     """
-
-    prepared = prepare_mauritius_eoy_bonus_additional_salary(
-        employee,
-        year,
-        payroll_date,
-    )
-
-    values = {
-        key: value
-        for key, value in prepared.items()
-        if key != "preview"
-    }
-
+    lock_payroll_employee(employee)
+    company = frappe.db.get_value('Employee', employee, 'company', for_update=True)
+    if not company:
+        frappe.throw('Employee Company was not found.')
+    validate_pending_payroll_opening(employee, company, for_update=True)
+    opening = get_submitted_payroll_opening(employee, company, for_update=True)
+    if opening and getdate(payroll_date) < getdate(opening.payroll_go_live_date):
+        frappe.throw('EOY Bonus payroll date cannot precede the Payroll Go-Live Date.')
+    prepared = prepare_mauritius_eoy_bonus_additional_salary(employee, year, payroll_date, for_update=True)
+    values = {key: value for key, value in prepared.items() if key != 'preview'}
     doc = frappe.get_doc(values)
     doc.insert()
+    return {'name': doc.name, 'docstatus': doc.docstatus, 'employee': doc.employee, 'company': doc.company, 'salary_component': doc.salary_component, 'payroll_date': doc.payroll_date, 'amount': flt(doc.amount)}
 
-    return {
-        "name": doc.name,
-        "docstatus": doc.docstatus,
-        "employee": doc.employee,
-        "company": doc.company,
-        "salary_component": doc.salary_component,
-        "payroll_date": doc.payroll_date,
-        "amount": flt(doc.amount),
-    }
-
-def validate_mauritius_eoy_bonus_additional_salary_for_submission(
-    additional_salary,
-    year=None,
-):
+def validate_mauritius_eoy_bonus_additional_salary_for_submission(additional_salary, year=None, for_update=False):
     """
     Validate one Draft Additional Salary before Mauritius EOY submission.
 
     This function is read-only. It does not save or submit the document.
     """
-
-    doc = frappe.get_doc("Additional Salary", additional_salary)
-
+    doc = frappe.get_doc('Additional Salary', additional_salary, for_update=for_update)
     if doc.docstatus != 0:
-        frappe.throw(
-            f"Additional Salary {doc.name} must be in Draft status."
-        )
-
-    if int(doc.get("custom_mauritius_eoy_generated") or 0) != 1:
-        frappe.throw(
-            f"Additional Salary {doc.name} was not generated by "
-            "the Mauritius EOY process."
-        )
-
-    eoy_year = int(doc.get("custom_mauritius_eoy_year") or 0)
-
+        frappe.throw(f'Additional Salary {doc.name} must be in Draft status.')
+    if int(doc.get('custom_mauritius_eoy_generated') or 0) != 1:
+        frappe.throw(f'Additional Salary {doc.name} was not generated by the Mauritius EOY process.')
+    eoy_year = int(doc.get('custom_mauritius_eoy_year') or 0)
     if not eoy_year:
-        frappe.throw(
-            f"Additional Salary {doc.name} has no Mauritius EOY year."
-        )
-
+        frappe.throw(f'Additional Salary {doc.name} has no Mauritius EOY year.')
     if year is not None and eoy_year != int(year):
-        frappe.throw(
-            f"Additional Salary {doc.name} belongs to EOY year "
-            f"{eoy_year}, not {int(year)}."
-        )
-
+        frappe.throw(f'Additional Salary {doc.name} belongs to EOY year {eoy_year}, not {int(year)}.')
     if doc.salary_component != EOY_BONUS_COMPONENT:
-        frappe.throw(
-            f"Additional Salary {doc.name} does not use "
-            f"{EOY_BONUS_COMPONENT}."
-        )
-
+        frappe.throw(f'Additional Salary {doc.name} does not use {EOY_BONUS_COMPONENT}.')
     payroll_date = getdate(doc.payroll_date)
-
     if payroll_date.year != eoy_year:
-        frappe.throw(
-            f"Payroll Date {payroll_date} does not match "
-            f"EOY year {eoy_year}."
-        )
-
-    if int(doc.get("is_recurring") or 0):
-        frappe.throw(
-            f"Additional Salary {doc.name} must be non-recurring."
-        )
-
-    if int(doc.get("disabled") or 0):
-        frappe.throw(
-            f"Additional Salary {doc.name} is disabled."
-        )
-
+        frappe.throw(f'Payroll Date {payroll_date} does not match EOY year {eoy_year}.')
+    if int(doc.get('is_recurring') or 0):
+        frappe.throw(f'Additional Salary {doc.name} must be non-recurring.')
+    if int(doc.get('disabled') or 0):
+        frappe.throw(f'Additional Salary {doc.name} is disabled.')
     if flt(doc.amount) <= 0:
-        frappe.throw(
-            f"Additional Salary {doc.name} must have a positive amount."
-        )
-
-    employee_company = frappe.db.get_value(
-        "Employee",
-        doc.employee,
-        "company",
-    )
-
+        frappe.throw(f'Additional Salary {doc.name} must have a positive amount.')
+    employee_company = frappe.db.get_value('Employee', doc.employee, 'company', for_update=for_update)
     if not employee_company or employee_company != doc.company:
-        frappe.throw(
-            f"Employee {doc.employee} does not match company {doc.company}."
-        )
-
-    preview_rows = preview_mauritius_eoy_bonus_company(
-        doc.company,
-        eoy_year,
-    )
-
-    preview = next(
-        (
-            row
-            for row in preview_rows
-            if row.get("employee") == doc.employee
-        ),
-        None,
-    )
-
+        frappe.throw(f'Employee {doc.employee} does not match company {doc.company}.')
+    preview_rows = preview_mauritius_eoy_bonus_company(doc.company, eoy_year, employee_name=doc.employee, for_update=for_update)
+    preview = next((row for row in preview_rows if row.get('employee') == doc.employee), None)
     if not preview:
-        frappe.throw(
-            f"Employee {doc.employee} is not eligible for "
-            f"EOY processing for {eoy_year}."
-        )
-
-    if preview.get("processing_status") != "Ready":
-        frappe.throw(
-            f"EOY Additional Salary {doc.name} cannot be submitted: "
-            f"{preview.get('processing_status')}."
-        )
-
-    return {
-        "name": doc.name,
-        "employee": doc.employee,
-        "company": doc.company,
-        "year": eoy_year,
-        "payroll_date": payroll_date,
-        "amount": flt(doc.amount),
-        "processing_status": preview.get("processing_status"),
-        "balance_due": preview.get("balance_due"),
-        "pending_additional_salary": preview.get(
-            "pending_additional_salary"
-        ),
-    }
+        frappe.throw(f'Employee {doc.employee} is not eligible for EOY processing for {eoy_year}.')
+    if preview.get('processing_status') != 'Ready':
+        frappe.throw(f"EOY Additional Salary {doc.name} cannot be submitted: {preview.get('processing_status')}.")
+    return {'name': doc.name, 'employee': doc.employee, 'company': doc.company, 'year': eoy_year, 'payroll_date': payroll_date, 'amount': flt(doc.amount), 'processing_status': preview.get('processing_status'), 'balance_due': preview.get('balance_due'), 'pending_additional_salary': preview.get('pending_additional_salary')}
 
 def refresh_mauritius_eoy_year_end_draft_salary_slip(employee, year):
     """
@@ -795,41 +436,28 @@ def refresh_mauritius_eoy_year_end_draft_salary_slip(employee, year):
     }
 
 
-def submit_mauritius_eoy_bonus_additional_salary(
-    additional_salary,
-    year,
-):
+def submit_mauritius_eoy_bonus_additional_salary(additional_salary, year):
     """
     Validate and submit one Mauritius EOY Additional Salary.
     """
-
-    validated = validate_mauritius_eoy_bonus_additional_salary_for_submission(
-        additional_salary,
-        year,
-    )
-
-    doc = frappe.get_doc("Additional Salary", validated["name"])
+    employee = frappe.db.get_value('Additional Salary', additional_salary, 'employee')
+    if not employee:
+        frappe.throw('EOY Additional Salary was not found.')
+    lock_payroll_employee(employee)
+    doc = frappe.get_doc('Additional Salary', additional_salary, for_update=True)
+    doc.check_permission('submit')
+    if doc.employee != employee:
+        frappe.throw('Additional Salary employee has changed. Refresh and try again.')
+    if doc.docstatus != 0:
+        frappe.throw('EOY Additional Salary is no longer in Draft.')
+    validate_pending_payroll_opening(doc.employee, doc.company, for_update=True)
+    opening = get_submitted_payroll_opening(doc.employee, doc.company, for_update=True)
+    if opening and getdate(doc.payroll_date) < getdate(opening.payroll_go_live_date):
+        frappe.throw('EOY Bonus payroll date cannot precede the Payroll Go-Live Date.')
+    validated = validate_mauritius_eoy_bonus_additional_salary_for_submission(additional_salary, year, for_update=True)
     doc.submit()
-
-    refresh_result = (
-        refresh_mauritius_eoy_year_end_draft_salary_slip(
-            doc.employee,
-            year,
-        )
-    )
-
-    return {
-        "name": doc.name,
-        "docstatus": doc.docstatus,
-        "employee": doc.employee,
-        "company": doc.company,
-        "year": int(doc.custom_mauritius_eoy_year),
-        "salary_component": doc.salary_component,
-        "payroll_date": getdate(doc.payroll_date),
-        "amount": flt(doc.amount),
-        "year_end_draft_refreshed": refresh_result.get("refreshed"),
-        "year_end_draft_salary_slip": refresh_result.get("salary_slip"),
-    }
+    refresh_result = refresh_mauritius_eoy_year_end_draft_salary_slip(doc.employee, year)
+    return {'name': doc.name, 'docstatus': doc.docstatus, 'employee': doc.employee, 'company': doc.company, 'year': int(doc.custom_mauritius_eoy_year), 'salary_component': doc.salary_component, 'payroll_date': getdate(doc.payroll_date), 'amount': flt(doc.amount), 'year_end_draft_refreshed': refresh_result.get('refreshed'), 'year_end_draft_salary_slip': refresh_result.get('salary_slip')}
 
 def preview_mauritius_eoy_bonus_bulk_generation(
     company,
@@ -920,6 +548,8 @@ def create_mauritius_eoy_bonus_bulk_drafts(
             results.append(result)
             continue
 
+        frappe.db.savepoint("mauritius_eoy_generation")
+
         try:
             created = create_mauritius_eoy_bonus_additional_salary(
                 row.get("employee"),
@@ -932,6 +562,10 @@ def create_mauritius_eoy_bonus_bulk_drafts(
             result["amount"] = created.get("amount")
 
         except frappe.ValidationError as exc:
+            frappe.db.rollback(
+                save_point="mauritius_eoy_generation"
+            )
+
             result["generation_status"] = "Validation Error"
             result["error"] = str(exc)
 
@@ -1046,6 +680,8 @@ def submit_mauritius_eoy_bonus_bulk_drafts(
             results.append(result)
             continue
 
+        frappe.db.savepoint("mauritius_eoy_submission")
+
         try:
             submitted = submit_mauritius_eoy_bonus_additional_salary(
                 row.get("additional_salary"),
@@ -1057,6 +693,10 @@ def submit_mauritius_eoy_bonus_bulk_drafts(
             result["amount"] = submitted.get("amount")
 
         except frappe.ValidationError as exc:
+            frappe.db.rollback(
+                save_point="mauritius_eoy_submission"
+            )
+
             result["bulk_submission_status"] = "Validation Error"
             result["error"] = str(exc)
 

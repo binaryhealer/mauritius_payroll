@@ -9,6 +9,11 @@ from mauritius_payroll.payroll.previous_employment import (
     get_previous_employment_opening,
 )
 
+from mauritius_payroll.payroll.payroll_opening import (
+    get_same_employer_payroll_opening,
+    get_opening_previous_prescribed_eoy_bonus,
+)
+
 from mauritius_payroll.payroll.statutory_rules import (
     get_mauritius_fsc_threshold as get_configured_mauritius_fsc_threshold,
     get_mauritius_reference_rate,
@@ -44,6 +49,10 @@ def apply_regional_deductions(salary_slip):
     # FSC and PAYE bases are determined.
     apply_mauritius_overtime(salary_slip)
 
+    # Populate employee Bus / Public Transport Fare before
+    # calculating Mauritius transport tax treatment.
+    apply_mauritius_bus_fare(salary_slip)
+
     # Snapshot Mauritius transport allowance tax treatment before
     # cumulative FSC/PAYE calculations.
     apply_mauritius_transport_allowance(salary_slip)
@@ -75,6 +84,22 @@ def apply_regional_deductions(salary_slip):
     apply_mauritius_nsf(salary_slip)
     apply_mauritius_hrdc_levy(salary_slip)
     apply_mauritius_prgf(salary_slip)
+
+    # Preserve statutory calculation information.
+    from mauritius_payroll.payroll.statutory_snapshot import (
+        capture_statutory_snapshot,
+    )
+
+    capture_statutory_snapshot(salary_slip)
+
+    # Historical arrear contributions are calculated separately
+    # from regular monthly statutory contributions.
+    from mauritius_payroll.payroll.arrear_salary_slip import (
+        apply_mauritius_salary_slip_arrears,
+    )
+
+    apply_mauritius_salary_slip_arrears(salary_slip)
+
 
 
     # Prepare tax slab for FSC.
@@ -108,7 +133,8 @@ def apply_regional_deductions(salary_slip):
 
     # Taxable emoluments from previous submitted Salary Slips.
     previous_taxable_emoluments = get_previous_taxable_emoluments(
-        salary_slip
+        salary_slip,
+        include_previous_employer=False,
     )
 
     cumulative_taxable_emoluments = (
@@ -116,52 +142,75 @@ def apply_regional_deductions(salary_slip):
         + current_taxable_emoluments
     )
 
-    # Current annual EDF relief for reference/display.
-    annual_edf_relief = get_annual_edf_relief(
-        salary_slip
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
     )
 
-    # Cumulative Mauritius EDF relief, including any
-    # mid-year EDF revisions and their applicable variance.
-    cumulative_edf_relief = get_cumulative_edf_relief(
-        salary_slip,
-        period_number,
-    )
+    if not has_submitted_mauritius_edf(salary_slip):
+        # No EDF uses the statutory current-period flat
+        # withholding rule instead of cumulative PAYE bands.
+        current_paye = calculate_mauritius_no_edf_paye(
+            salary_slip,
+            current_taxable_emoluments,
+            rules,
+        )
 
-    cumulative_chargeable_income = max(
-        0,
-        cumulative_taxable_emoluments - cumulative_edf_relief,
-    )
+    else:
+        # Current annual EDF relief for reference/display.
+        annual_edf_relief = get_annual_edf_relief(
+            salary_slip
+        )
 
+        # Cumulative Mauritius EDF relief, including any
+        # mid-year EDF revisions and their applicable variance.
+        from mauritius_payroll.payroll.paye_employment import (
+            get_paye_employment_context,
+        )
 
+        employment_context = get_paye_employment_context(
+            salary_slip,
+            period_number,
+            int(rules.paye_periods),
+        )
 
-    # Calculate cumulative Mauritius tax using the relevant
-    # fraction of the annual bands.
-    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
-    paye_periods = int(rules.paye_periods)
+        cumulative_edf_relief = get_cumulative_edf_relief(
+            salary_slip,
+            period_number,
+            employment_context=employment_context,
+        )
 
-    cumulative_tax = calculate_mauritius_cumulative_tax(
-        taxable_emoluments=cumulative_chargeable_income,
-        tax_slab=tax_slab,
-        period_number=period_number,
-        paye_periods=paye_periods,
-    )
+        cumulative_chargeable_income = max(
+            0,
+            cumulative_taxable_emoluments
+            - cumulative_edf_relief,
+        )
 
-    # Mauritius PAYE is rounded DOWN to the nearest rupee.
-    cumulative_tax = math.floor(max(0, cumulative_tax))
+        # Existing cumulative PAYE engine remains unchanged
+        # when a submitted EDF exists.
+        paye_periods = int(rules.paye_periods)
 
-    # PAYE already deducted on previous submitted Salary Slips.
-    previous_paye = get_previous_paye(
-        salary_slip,
-        tax_row.salary_component,
-    )
+        cumulative_tax = calculate_mauritius_cumulative_tax(
+            taxable_emoluments=cumulative_chargeable_income,
+            tax_slab=tax_slab,
+            period_number=employment_context["tax_band_period"],
+            paye_periods=paye_periods,
+        )
 
-    # Current PAYE is cumulative liability less PAYE
-    # already deducted.
-    current_paye = max(
-        0,
-        cumulative_tax - math.floor(previous_paye),
-    )
+        # Mauritius PAYE is rounded DOWN to the nearest rupee.
+        cumulative_tax = math.floor(
+            max(0, cumulative_tax)
+        )
+
+        # PAYE already deducted on previous submitted slips.
+        previous_paye = get_previous_paye(
+            salary_slip,
+            tax_row.salary_component,
+        )
+
+        current_paye = max(
+            0,
+            cumulative_tax - math.floor(previous_paye),
+        )
 
     # Replace ERPNext's standard tax amount.
     tax_row.amount = current_paye
@@ -184,6 +233,37 @@ def get_mauritius_csg_base(salary_slip, treatment):
         if component_treatment == treatment:
             total += flt(row.amount)
     return total
+
+
+
+def calculate_mauritius_contribution_amount(
+    base,
+    rate_percent,
+    precision=2,
+):
+    """
+    Calculate percentage-based payroll contributions using
+    explicit decimal half-up rounding.
+
+    Independent of ERPNext System Settings rounding method.
+    """
+
+    from decimal import Decimal, ROUND_HALF_UP
+
+    amount = (
+        Decimal(str(base or 0))
+        * Decimal(str(rate_percent or 0))
+        / Decimal("100")
+    )
+
+    quantum = Decimal("1").scaleb(-int(precision))
+
+    return float(
+        amount.quantize(
+            quantum,
+            rounding=ROUND_HALF_UP,
+        )
+    )
 
 
 def apply_mauritius_csg_employee(salary_slip):
@@ -211,7 +291,13 @@ def apply_mauritius_csg_employee(salary_slip):
     )
 
     precision = frappe.get_precision("Salary Detail", "amount") or 2
-    csg_amount = flt(regular_base * employee_rate, precision)
+    csg_amount = calculate_mauritius_contribution_amount(
+        regular_base,
+        rules.csg_employee_lower_rate
+        if regular_base <= csg_threshold
+        else rules.csg_employee_upper_rate,
+        precision,
+    )
 
     component = frappe.get_cached_doc("Salary Component", "CSG Employee")
     component_data = frappe._dict({
@@ -262,7 +348,13 @@ def apply_mauritius_csg_employer(salary_slip):
     )
 
     precision = frappe.get_precision("Salary Detail", "amount") or 2
-    csg_amount = flt(regular_base * employer_rate, precision)
+    csg_amount = calculate_mauritius_contribution_amount(
+        regular_base,
+        rules.csg_employer_lower_rate
+        if regular_base <= csg_threshold
+        else rules.csg_employer_upper_rate,
+        precision,
+    )
 
     component = frappe.get_cached_doc("Salary Component", "CSG Employer")
     component_data = frappe._dict({
@@ -303,8 +395,14 @@ def get_previous_prescribed_eoy_bonus(salary_slip):
         pluck="name",
     )
 
+    opening_bonus = (
+        get_opening_previous_prescribed_eoy_bonus(
+            salary_slip
+        )
+    )
+
     if not previous_slips:
-        return 0
+        return opening_bonus
 
     rows = frappe.get_all(
         "Salary Detail",
@@ -316,7 +414,7 @@ def get_previous_prescribed_eoy_bonus(salary_slip):
         fields=["salary_component", "amount"],
     )
 
-    total = 0
+    total = opening_bonus
     for row in rows:
         treatment = frappe.get_cached_value(
             "Salary Component",
@@ -358,9 +456,13 @@ def add_mauritius_csg_component(salary_slip, component_name, amount, component_t
 
 
 def apply_mauritius_csg_eoy_bonus(salary_slip):
-    current_bonus = get_mauritius_csg_base(
-        salary_slip,
-        "Prescribed EOY Bonus",
+    from mauritius_payroll.payroll.eoy_csg import (
+        get_current_eoy_csg_base,
+        get_previous_eoy_csg_base,
+    )
+
+    current_bonus = get_current_eoy_csg_base(
+        salary_slip
     )
 
     if current_bonus <= 0:
@@ -372,7 +474,7 @@ def apply_mauritius_csg_eoy_bonus(salary_slip):
         )
         return
 
-    previous_bonus = get_previous_prescribed_eoy_bonus(salary_slip)
+    previous_bonus = get_previous_eoy_csg_base(salary_slip)
     cumulative_bonus = previous_bonus + current_bonus
 
     rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
@@ -391,8 +493,20 @@ def apply_mauritius_csg_eoy_bonus(salary_slip):
 
     precision = frappe.get_precision("Salary Detail", "amount") or 2
 
-    employee_csg = flt(current_bonus * employee_rate, precision)
-    employer_csg = flt(current_bonus * employer_rate, precision)
+    employee_csg = calculate_mauritius_contribution_amount(
+        current_bonus,
+        rules.csg_employee_lower_rate
+        if cumulative_bonus <= csg_threshold
+        else rules.csg_employee_upper_rate,
+        precision,
+    )
+    employer_csg = calculate_mauritius_contribution_amount(
+        current_bonus,
+        rules.csg_employer_lower_rate
+        if cumulative_bonus <= csg_threshold
+        else rules.csg_employer_upper_rate,
+        precision,
+    )
 
     add_mauritius_csg_component(
         salary_slip,
@@ -588,7 +702,11 @@ def apply_mauritius_prgf(salary_slip):
         prgf_rate = flt(rules.prgf_rate) / 100
 
         precision = frappe.get_precision("Salary Detail", "amount") or 2
-        contribution = flt(prgf_base * prgf_rate, precision)
+        contribution = calculate_mauritius_contribution_amount(
+            prgf_base,
+            rules.prgf_rate,
+            precision,
+        )
 
     add_mauritius_csg_component(
         salary_slip,
@@ -670,7 +788,11 @@ def apply_mauritius_hrdc_levy(salary_slip):
     hrdc_rate = flt(rules.hrdc_rate) / 100
 
     precision = frappe.get_precision("Salary Detail", "amount") or 2
-    levy_amount = flt(hrdc_base * hrdc_rate, precision)
+    levy_amount = calculate_mauritius_contribution_amount(
+        hrdc_base,
+        rules.hrdc_rate,
+        precision,
+    )
 
     add_mauritius_csg_component(
         salary_slip,
@@ -1866,6 +1988,95 @@ def apply_mauritius_overtime(salary_slip):
     }
 
 
+def get_mauritius_bus_fare_employee_settings(salary_slip):
+    """
+    Return the employee's Mauritius transport method and configured
+    monthly Bus / Public Transport Fare.
+    """
+
+    values = frappe.db.get_value(
+        "Employee",
+        salary_slip.employee,
+        [
+            "custom_mauritius_transport_method",
+            "custom_mauritius_monthly_bus_fare",
+        ],
+        as_dict=True,
+    )
+
+    if not values:
+        return frappe._dict({
+            "transport_method": "",
+            "monthly_bus_fare": 0.0,
+        })
+
+    return frappe._dict({
+        "transport_method": (
+            values.custom_mauritius_transport_method or ""
+        ),
+        "monthly_bus_fare": flt(
+            values.custom_mauritius_monthly_bus_fare or 0
+        ),
+    })
+
+
+def apply_mauritius_bus_fare(salary_slip):
+    """
+    Populate the recurring Bus Fare earning from the Employee master.
+
+    The Bus Fare earning is used only when the employee's Mauritius
+    Transport Method is Bus / Public Transport. For all other transport
+    methods the recurring Bus Fare earning is removed/reset to zero.
+    """
+
+    settings = get_mauritius_bus_fare_employee_settings(
+        salary_slip
+    )
+
+    amount = 0.0
+
+    if settings.transport_method == "Bus / Public Transport":
+        amount = flt(settings.monthly_bus_fare)
+
+        if amount < 0:
+            frappe.throw(
+                "Monthly Bus / Public Transport Fare cannot be negative."
+            )
+
+    add_mauritius_csg_component(
+        salary_slip,
+        "Bus Fare",
+        amount,
+        "earnings",
+    )
+
+    return amount
+
+
+def get_mauritius_bus_fare_total(salary_slip):
+    """
+    Return current Salary Slip earnings configured for the Mauritius
+    Bus / Public Transport Fare treatment.
+    """
+
+    total = 0.0
+
+    for row in salary_slip.get("earnings", []):
+        if not row.is_tax_applicable:
+            continue
+
+        treatment = frappe.get_cached_value(
+            "Salary Component",
+            row.salary_component,
+            "custom_mauritius_transport_treatment",
+        )
+
+        if treatment == "Bus / Public Transport Fare":
+            total += flt(row.amount)
+
+    return total
+
+
 def get_mauritius_transport_allowance_total(salary_slip):
     """
     Return current Salary Slip earnings configured for the
@@ -1933,22 +2144,34 @@ def apply_mauritius_transport_allowance(salary_slip):
     - configured maximum exemption.
     """
 
-    total_transport = get_mauritius_transport_allowance_total(
+    private_car_transport = (
+        get_mauritius_transport_allowance_total(
+            salary_slip
+        )
+    )
+    bus_fare = get_mauritius_bus_fare_total(
         salary_slip
     )
+
+    total_transport = private_car_transport + bus_fare
 
     salary_slip.custom_mauritius_transport_allowance_total = (
         total_transport
     )
-    salary_slip.custom_mauritius_transport_exempt_amount = 0.0
+
+    # Bus / Public Transport Fare is exempt in full. Private-car
+    # allowance remains subject to its separate statutory cap below.
+    salary_slip.custom_mauritius_transport_exempt_amount = (
+        bus_fare
+    )
     salary_slip.custom_mauritius_transport_taxable_amount = (
-        total_transport
+        private_car_transport
     )
 
-    if total_transport <= 0:
+    if private_car_transport <= 0:
         return {
-            "total": 0.0,
-            "exempt": 0.0,
+            "total": total_transport,
+            "exempt": bus_fare,
             "taxable": 0.0,
         }
 
@@ -1957,8 +2180,8 @@ def apply_mauritius_transport_allowance(salary_slip):
     if not assignment.custom_mauritius_private_car_transport_eligible:
         return {
             "total": total_transport,
-            "exempt": 0.0,
-            "taxable": total_transport,
+            "exempt": bus_fare,
+            "taxable": private_car_transport,
         }
 
     registration = (
@@ -1998,23 +2221,39 @@ def apply_mauritius_transport_allowance(salary_slip):
         or 2
     )
 
-    exempt_amount = flt(exempt_amount, precision)
-    taxable_amount = flt(
-        max(0, total_transport - exempt_amount),
+    private_car_exempt_amount = flt(
+        exempt_amount,
+        precision,
+    )
+    private_car_taxable_amount = flt(
+        max(
+            0,
+            private_car_transport
+            - private_car_exempt_amount,
+        ),
+        precision,
+    )
+
+    total_exempt_amount = flt(
+        bus_fare + private_car_exempt_amount,
+        precision,
+    )
+    total_taxable_amount = flt(
+        private_car_taxable_amount,
         precision,
     )
 
     salary_slip.custom_mauritius_transport_exempt_amount = (
-        exempt_amount
+        total_exempt_amount
     )
     salary_slip.custom_mauritius_transport_taxable_amount = (
-        taxable_amount
+        total_taxable_amount
     )
 
     return {
         "total": total_transport,
-        "exempt": exempt_amount,
-        "taxable": taxable_amount,
+        "exempt": total_exempt_amount,
+        "taxable": total_taxable_amount,
     }
 
 
@@ -2111,7 +2350,14 @@ def get_previous_mauritius_fsc(salary_slip):
     """
 
     opening = get_previous_employment_opening(salary_slip)
-    opening_fsc = flt(opening.fsc or 0)
+    same_employer = get_same_employer_payroll_opening(
+        salary_slip
+    )
+
+    opening_fsc = (
+        flt(opening.fsc or 0)
+        + flt(same_employer.fsc)
+    )
 
     start_date = getdate(salary_slip.start_date)
 
@@ -2212,6 +2458,25 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
     period 6 - prescribed EOY bonus
     period 7 - December regular emoluments
     """
+
+    # Finance Act 2026, section 7(b):
+    # Individual FSC applies only to income year 2025-2026.
+    fsc_date = getdate(salary_slip.start_date)
+
+    if not (
+        getdate("2025-07-01")
+        <= fsc_date
+        < getdate("2026-07-01")
+    ):
+        return 0.0
+
+    applicable_rules = get_mauritius_statutory_rule_set(
+        fsc_date
+    )
+
+    if not flt(applicable_rules.fsc_rate):
+        return 0.0
+
 
     split = get_current_mauritius_fsc_taxable_emoluments(
         salary_slip
@@ -2412,6 +2677,124 @@ def get_mauritius_edf_start_period(value):
     return start_period_by_month.get(month)
 
 
+def get_effective_mauritius_edf(salary_slip):
+    """
+    Return the EDF applicable to the Salary Slip period.
+
+    A submitted EDF with zero relief remains a valid EDF.
+    Preserve earlier declarations in an amendment chain.
+    """
+
+    payroll_period = salary_slip.payroll_period
+
+    if not payroll_period:
+        return None
+
+    if isinstance(payroll_period, str):
+        payroll_period = frappe.get_doc(
+            "Payroll Period",
+            payroll_period,
+        )
+
+        # Keep the resolved Payroll Period local.
+
+    period_start = getdate(payroll_period.start_date)
+    period_end = getdate(payroll_period.end_date)
+
+    slip_end = getdate(salary_slip.end_date)
+
+    applicable = None
+
+    for declaration in get_edf_declaration_history(
+        salary_slip
+    ):
+        effective_date = getdate(
+            declaration.custom_mauritius_edf_effective_from
+            or period_start
+        )
+
+        if not period_start <= effective_date <= period_end:
+            frappe.throw(
+                "EDF effective date is outside its Payroll Period."
+            )
+
+        if effective_date <= slip_end:
+            applicable = declaration
+
+    return applicable
+
+
+def has_submitted_mauritius_edf(salary_slip):
+    """
+    Return True when an EDF is effective for this Salary Slip.
+    """
+
+    return get_effective_mauritius_edf(
+        salary_slip
+    ) is not None
+
+
+def calculate_mauritius_no_edf_paye(
+    salary_slip,
+    current_taxable_emoluments,
+    rules,
+):
+    """
+    Calculate current-period PAYE when no EDF has been furnished.
+
+    Above the statutory threshold, 15% applies by default.
+    The employee may elect 20%.
+
+    At or below the threshold, no PAYE is withheld unless the
+    employee has voluntarily elected 15% or 20%.
+    """
+
+    emoluments = flt(current_taxable_emoluments or 0)
+
+    threshold = flt(
+        rules.paye_no_edf_monthly_threshold or 0
+    )
+
+    default_rate = flt(
+        rules.paye_no_edf_default_rate or 15
+    )
+
+    election = frappe.db.get_value(
+        "Employee",
+        salary_slip.employee,
+        "custom_mauritius_no_edf_paye_rate",
+    )
+
+    election_rate = flt(election or 0)
+
+    if election_rate not in (0, 15, 20):
+        frappe.throw(
+            _(
+                "No EDF PAYE Election for employee {0} "
+                "must be blank, 15 or 20."
+            ).format(salary_slip.employee)
+        )
+
+    if emoluments > threshold:
+        rate = (
+            election_rate
+            if election_rate
+            else default_rate
+        )
+    else:
+        if not election_rate:
+            return 0
+
+        rate = election_rate
+
+    return math.floor(
+        max(
+            0,
+            emoluments * rate / 100,
+        )
+    )
+
+
 def get_edf_declaration_history(salary_slip):
     """
     Return the current submitted Mauritius EDF together with
@@ -2467,110 +2850,173 @@ def get_edf_declaration_history(salary_slip):
     return history
 
 
-def get_cumulative_edf_relief(salary_slip, period_number):
-    """
-    Calculate cumulative Mauritius EDF relief for the current
-    PAYE period.
+def get_cumulative_edf_relief(
+    salary_slip,
+    period_number,
+    employment_context=None,
+):
 
-    For a fresh EDF during the income year, only the variance
-    from the previous EDF is spread over the remaining PAYE
-    periods from its effective month.
-    """
+    from mauritius_payroll.payroll.paye_employment import (
+        get_paye_employment_context,
+    )
 
     if not salary_slip.tax_slab.allow_tax_exemption:
         return 0.0
 
-    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
+    )
+
     paye_periods = int(rules.paye_periods)
 
-    # Any standard exemption configured on the Income Tax Slab
-    # applies from the beginning of the income year.
+    if employment_context is None:
+        employment_context = get_paye_employment_context(
+            salary_slip,
+            period_number,
+            paye_periods,
+        )
+
+    start_period = employment_context[
+        "employment_start_period"
+    ]
+
+    elapsed_periods = employment_context[
+        "edf_elapsed_periods"
+    ]
+
+    initial_divisor = employment_context[
+        "edf_divisor"
+    ]
+
     standard_exemption = flt(
-        salary_slip.tax_slab.standard_tax_exemption_amount or 0
+        salary_slip.tax_slab.standard_tax_exemption_amount
+        or 0
     )
 
     cumulative_relief = (
         standard_exemption
-        * flt(period_number)
-        / flt(paye_periods)
+        * flt(elapsed_periods)
+        / flt(initial_divisor)
     )
 
     history = get_edf_declaration_history(salary_slip)
 
-    previous_annual_amount = 0.0
+    payroll_period = salary_slip.payroll_period
+
+    if isinstance(payroll_period, str):
+        payroll_period = frappe.get_doc(
+            "Payroll Period", payroll_period
+        )
+
+    period_start = getdate(payroll_period.start_date)
+    period_end = getdate(payroll_period.end_date)
+    slip_end = getdate(salary_slip.end_date)
+
+    previous_annual_amount = None
+    previous_effective_date = None
 
     for declaration in history:
+
+        effective_date = getdate(
+            declaration.custom_mauritius_edf_effective_from
+            or period_start
+        )
+
+        if not period_start <= effective_date <= period_end:
+            frappe.throw(
+                "EDF effective date is outside its Payroll Period."
+            )
+
+        if (
+            previous_effective_date
+            and effective_date < previous_effective_date
+        ):
+            frappe.throw(
+                "EDF amendment dates must be chronological."
+            )
+
+        previous_effective_date = effective_date
+
+        if effective_date > slip_end:
+            continue
+
         annual_amount = flt(
             declaration.total_exemption_amount or 0
         )
 
-        effective_date = (
-            declaration.custom_mauritius_edf_effective_from
-            or salary_slip.payroll_period.start_date
-        )
-
-        start_period = get_mauritius_edf_start_period(
-            effective_date
-        )
-
-        if not start_period:
-            previous_annual_amount = annual_amount
-            continue
-
-        variance = annual_amount - previous_annual_amount
-
-        if period_number >= start_period:
-            remaining_periods = (
-                paye_periods
-                - start_period
-                + 1
+        if annual_amount < 0:
+            frappe.throw(
+                "EDF annual relief cannot be negative."
             )
 
-            elapsed_periods = (
-                period_number
-                - start_period
-                + 1
-            )
+        if previous_annual_amount is None:
+
+            # Initial EDF relief is based on employment
+            # commencement, including a late initial EDF.
 
             cumulative_relief += (
-                variance
+                annual_amount
                 * flt(elapsed_periods)
-                / flt(remaining_periods)
+                / flt(initial_divisor)
             )
+
+        else:
+
+            # Subsequent EDF amendments allocate only
+            # the variance over remaining income-year periods.
+
+            revision_period = max(
+                start_period,
+                get_mauritius_edf_start_period(
+                    effective_date
+                ),
+            )
+
+            variance = annual_amount - previous_annual_amount
+
+            if period_number >= revision_period:
+
+                remaining = (
+                    paye_periods - revision_period + 1
+                )
+
+                elapsed = (
+                    period_number - revision_period + 1
+                )
+
+                cumulative_relief += (
+                    variance
+                    * flt(elapsed)
+                    / flt(remaining)
+                )
 
         previous_annual_amount = annual_amount
 
     return max(0.0, cumulative_relief)
 
 
+
 def get_annual_edf_relief(salary_slip):
     """
-    Get Mauritius annual EDF relief directly from the submitted
-    Employee Tax Exemption Declaration.
-
-    Mauritius PAYE continues to use the employee's submitted EDF
-    throughout the income year. We therefore do not use Frappe's
-    year-end tax exemption proof switch.
+    Return annual EDF relief applicable to this Salary Slip.
     """
 
     if not salary_slip.tax_slab.allow_tax_exemption:
         return 0.0
 
-    declaration_amount = frappe.db.get_value(
-        "Employee Tax Exemption Declaration",
-        {
-            "employee": salary_slip.employee,
-            "payroll_period": salary_slip.payroll_period.name,
-            "docstatus": 1,
-        },
-        "total_exemption_amount",
+    declaration = get_effective_mauritius_edf(
+        salary_slip
     )
 
-    annual_relief = flt(declaration_amount or 0)
+    annual_relief = (
+        flt(declaration.total_exemption_amount or 0)
+        if declaration is not None
+        else 0.0
+    )
 
-    # Preserve any standard exemption configured on the Income Tax Slab.
     annual_relief += flt(
-        salary_slip.tax_slab.standard_tax_exemption_amount or 0
+        salary_slip.tax_slab.standard_tax_exemption_amount
+        or 0
     )
 
     return annual_relief
@@ -2629,7 +3075,10 @@ def get_current_taxable_emoluments(salary_slip):
 
 
 
-def get_previous_taxable_emoluments(salary_slip):
+def get_previous_taxable_emoluments(
+    salary_slip,
+    include_previous_employer=True,
+):
     """
     Get cumulative taxable emoluments before the current Salary Slip.
 
@@ -2640,8 +3089,35 @@ def get_previous_taxable_emoluments(salary_slip):
       for the same Mauritius income year.
     """
 
+    if not include_previous_employer:
+
+        from mauritius_payroll.payroll.paye_history import (
+            get_previous_current_employer_taxable,
+        )
+
+        same_employer = get_same_employer_payroll_opening(
+            salary_slip
+        )
+
+        return (
+            get_previous_current_employer_taxable(salary_slip)
+            + flt(same_employer.taxable_emoluments)
+        )
+
+    # Preserve the existing shared calculation for FSC.
     opening = get_previous_employment_opening(salary_slip)
-    opening_taxable = flt(opening.taxable_emoluments or 0)
+    same_employer = get_same_employer_payroll_opening(
+        salary_slip
+    )
+
+    opening_taxable = (
+        (
+            flt(opening.taxable_emoluments or 0)
+            if include_previous_employer
+            else 0.0
+        )
+        + flt(same_employer.taxable_emoluments)
+    )
 
     start_date = getdate(salary_slip.start_date)
 
@@ -2684,39 +3160,27 @@ def get_previous_taxable_emoluments(salary_slip):
 
 def get_previous_paye(salary_slip, tax_component):
     """
-    Get cumulative PAYE already deducted before the current Salary Slip.
-
-    Includes PAYE deducted by:
-    - the current employer on previous submitted Salary Slips; and
-    - the previous employer, where a PAYE opening balance exists.
+    Return actual PAYE deducted by the current employer,
+    including verified same-employer Payroll Opening.
     """
 
-    opening = get_previous_employment_opening(salary_slip)
-    opening_paye = flt(opening.paye or 0)
-
-    start_date = getdate(salary_slip.start_date)
-
-    if start_date.month == 7:
-        return opening_paye
-
-    period_start = getdate(
-        salary_slip.payroll_period.start_date
+    from mauritius_payroll.payroll.paye_history import (
+        get_previous_current_employer_paye,
     )
 
-    previous_period_end = add_days(start_date, -1)
-
-    current_employer_paye = (
-        salary_slip.get_tax_paid_in_period(
-            period_start,
-            previous_period_end,
-            tax_component,
-        )
+    same_employer = get_same_employer_payroll_opening(
+        salary_slip
     )
 
     return (
-        flt(current_employer_paye)
-        + opening_paye
+        get_previous_current_employer_paye(
+            salary_slip,
+            tax_component,
+        )
+        + flt(same_employer.paye)
     )
+
+
 
 def calculate_mauritius_cumulative_tax(
     taxable_emoluments,
@@ -2782,16 +3246,17 @@ def calculate_mauritius_cumulative_tax(
 
 
 
-def update_mauritius_income_tax_breakup(salary_slip, method=None):
+def update_mauritius_income_tax_breakup(
+    salary_slip,
+    method=None,
+):
     """
-    Replace Frappe's displayed Income Tax Breakup values with
-    Mauritius PAYE values.
+    Display Mauritius-specific PAYE withholding estimates.
 
-    This runs after Salary Slip.validate(), so the actual PAYE
-    deduction has already been calculated by apply_regional_deductions().
+    Actual monthly PAYE remains calculated independently
+    by apply_regional_deductions().
     """
 
-    # Only apply to Mauritius companies.
     country = frappe.get_cached_value(
         "Company",
         salary_slip.company,
@@ -2801,15 +3266,24 @@ def update_mauritius_income_tax_breakup(salary_slip, method=None):
     if country != "Mauritius":
         return
 
+    if salary_slip.payroll_frequency != "Monthly":
+        return
+
     if not salary_slip.payroll_period:
         return
 
-    # Salary Structure Assignment is prepared during normal
-    # Salary Slip validation.
-    if not hasattr(salary_slip, "_salary_structure_assignment"):
+    if not getattr(
+        salary_slip,
+        "_salary_structure_assignment",
+        None,
+    ):
         salary_slip.set_salary_structure_assignment()
 
-    tax_slab = getattr(salary_slip, "tax_slab", None)
+    tax_slab = getattr(
+        salary_slip,
+        "tax_slab",
+        None,
+    )
 
     if not tax_slab:
         tax_slab = salary_slip.get_income_tax_slabs()
@@ -2821,102 +3295,77 @@ def update_mauritius_income_tax_breakup(salary_slip, method=None):
     if not tax_row:
         return
 
-    # -----------------------------------------------------
-    # Mauritius annual EDF
-    # -----------------------------------------------------
+    from mauritius_payroll.payroll.paye_projection import (
+        calculate_mauritius_paye_projection,
+    )
 
-    annual_edf_relief = get_annual_edf_relief(salary_slip)
+    result = calculate_mauritius_paye_projection(
+        salary_slip
+    )
 
     standard_exemption = flt(
         tax_slab.standard_tax_exemption_amount or 0
     )
 
-    salary_slip.standard_tax_exemption_amount = standard_exemption
+    annual_relief = (
+        get_annual_edf_relief(salary_slip)
+        if result["edf_present"]
+        else 0.0
+    )
+
+    salary_slip.standard_tax_exemption_amount = (
+        standard_exemption
+        if result["edf_present"]
+        else 0.0
+    )
 
     salary_slip.tax_exemption_declaration = max(
         0,
-        annual_edf_relief - standard_exemption,
+        annual_relief - standard_exemption,
     )
 
-    # -----------------------------------------------------
-    # Annual taxable / chargeable income
-    # -----------------------------------------------------
-
-    total_earnings = flt(
-        salary_slip.get("total_earnings") or 0
+    salary_slip.total_earnings = (
+        result["projected_taxable"]
     )
 
-    non_taxable_earnings = flt(
-        salary_slip.get("non_taxable_earnings") or 0
+    # Projected taxable emoluments already exclude
+    # applicable Mauritius transport exemptions.
+    salary_slip.non_taxable_earnings = 0.0
+
+    salary_slip.deductions_before_tax_calculation = 0.0
+
+    salary_slip.annual_taxable_amount = (
+        result["projected_chargeable"]
     )
 
-    deductions_before_tax = flt(
-        salary_slip.get("deductions_before_tax_calculation") or 0
+    salary_slip.total_income_tax = (
+        result["projected_paye"]
     )
 
-    opening = get_previous_employment_opening(
-        salary_slip
+    salary_slip.current_month_income_tax = (
+        result["current_paye"]
     )
-
-    previous_employer_taxable = flt(
-        opening.taxable_emoluments or 0
-    )
-
-    annual_chargeable_income = max(
-        0,
-        total_earnings
-        + previous_employer_taxable
-        - non_taxable_earnings
-        - deductions_before_tax
-        - annual_edf_relief,
-    )
-
-    salary_slip.annual_taxable_amount = annual_chargeable_income
-
-    # -----------------------------------------------------
-    # Full-year Mauritius tax liability
-    # -----------------------------------------------------
-
-    rules = get_mauritius_statutory_rule_set(salary_slip.start_date)
-    paye_periods = int(rules.paye_periods)
-
-    annual_tax = calculate_mauritius_cumulative_tax(
-        taxable_emoluments=annual_chargeable_income,
-        tax_slab=tax_slab,
-        period_number=paye_periods,
-        paye_periods=paye_periods,
-    )
-
-    annual_tax = math.floor(max(0, annual_tax))
-
-    # -----------------------------------------------------
-    # Actual cumulative PAYE
-    # -----------------------------------------------------
-
-    previous_paye = get_previous_paye(
-        salary_slip,
-        tax_row.salary_component,
-    )
-
-    current_paye = flt(tax_row.amount or 0)
-
-    paye_deducted_till_date = (
-        math.floor(previous_paye)
-        + current_paye
-    )
-
-    salary_slip.current_month_income_tax = current_paye
 
     salary_slip.income_tax_deducted_till_date = (
-        paye_deducted_till_date
+        result["deducted_to_date"]
     )
 
-    salary_slip.total_income_tax = annual_tax
-
-    salary_slip.future_income_tax_deductions = max(
-        0,
-        annual_tax - paye_deducted_till_date,
+    salary_slip.future_income_tax_deductions = (
+        result["future_paye"]
     )
+
+    salary_slip.flags.mauritius_paye_projection = result
+
+    from mauritius_payroll.payroll.paye_snapshot import (
+        capture_paye_snapshot,
+    )
+
+    capture_paye_snapshot(
+        salary_slip,
+        result,
+    )
+
+
 
 
 
