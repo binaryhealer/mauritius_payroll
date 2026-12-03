@@ -18,6 +18,7 @@
   "paye_periods",
   "paye_no_edf_monthly_threshold",
   "paye_no_edf_default_rate",
+  "paye_tax_bands",
   "csg_section",
   "csg_threshold",
   "csg_column_break",
@@ -529,6 +530,13 @@
    "fieldtype": "Table",
    "label": "BOM Key / Repo Rates",
    "options": "Mauritius Reference Rate"
+  },
+  {
+   "fieldname": "paye_tax_bands",
+   "fieldtype": "Table",
+   "label": "Annual PAYE Tax Bands",
+   "options": "Mauritius PAYE Tax Band",
+   "description": "Annual statutory income tax bands in MUR. The final band must be open-ended."
   }
  ],
  "index_web_pages_for_search": 1,

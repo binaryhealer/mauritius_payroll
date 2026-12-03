@@ -10,6 +10,7 @@ class MauritiusStatutoryRuleSet(Document):
         self.validate_fsc_applicability()
         self.validate_fsc_thresholds()
         self.validate_active_overlap()
+        self.validate_paye_tax_bands()
 
     def validate_effective_dates(self):
         if (
@@ -122,3 +123,29 @@ class MauritiusStatutoryRuleSet(Document):
                     "This effective period overlaps Active rule set {0}."
                 ).format(overlapping[0])
             )
+
+
+
+    def validate_paye_tax_bands(self):
+
+        from mauritius_payroll.payroll.paye_tax_bands import (
+            validate_tax_bands,
+        )
+
+        rows = self.get("paye_tax_bands") or []
+
+        if not rows:
+
+            if self.status == "Active":
+                frappe.throw(
+                    _("An Active statutory rule set must "
+                      "contain PAYE tax bands.")
+                )
+
+            return
+
+        try:
+            validate_tax_bands(rows)
+
+        except ValueError as error:
+            frappe.throw(str(error))

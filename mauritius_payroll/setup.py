@@ -438,6 +438,18 @@ def ensure_default_statutory_rule_sets():
         "Mauritius Statutory Rule Set",
         rule_set_name,
     ):
+
+        existing = frappe.get_doc(
+            "Mauritius Statutory Rule Set",
+            rule_set_name,
+        )
+
+        if not existing.get("paye_tax_bands"):
+
+            append_default_paye_tax_bands(existing)
+
+            existing.save(ignore_permissions=True)
+
         return
 
     doc = frappe.get_doc(
@@ -468,6 +480,8 @@ def ensure_default_statutory_rule_sets():
             "fringe_loan_reference_rates",
             reference_rate,
         )
+
+    append_default_paye_tax_bands(doc)
 
     doc.insert(ignore_permissions=True)
 
@@ -564,5 +578,37 @@ def setup_mauritius_payroll():
     ensure_statutory_salary_components()
     ensure_standard_salary_component_defaults()
     ensure_default_statutory_rule_sets()
-    ensure_default_income_tax_slab()
+    # Income Tax Slabs are provisioned per company.
 
+
+
+
+def append_default_paye_tax_bands(doc):
+
+    if doc.get("paye_tax_bands"):
+        return
+
+    from frappe.utils import getdate
+
+    if (
+        getdate(doc.effective_from) != getdate("2026-07-01")
+        or getdate(doc.effective_to) != getdate("2027-06-30")
+    ):
+        frappe.throw(
+            "Default 2026-2027 PAYE tax bands cannot "
+            "be applied to another statutory period."
+        )
+
+    slabs = DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027["slabs"]
+
+    for index, band in enumerate(slabs):
+
+        doc.append(
+            "paye_tax_bands",
+            {
+                "from_amount": band["from_amount"],
+                "to_amount": band["to_amount"],
+                "tax_rate": band["percent_deduction"],
+                "open_ended": int(index == len(slabs) - 1),
+            },
+        )

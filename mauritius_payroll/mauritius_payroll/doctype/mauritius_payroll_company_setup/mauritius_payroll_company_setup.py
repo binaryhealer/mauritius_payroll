@@ -237,107 +237,22 @@ class MauritiusPayrollCompanySetup(Document):
     @frappe.whitelist()
     def ensure_company_income_tax_slab(self):
         """
-        Ensure a submitted company-specific Mauritius Income Tax Slab
-        exists in MUR.
-
-        Existing suitable slabs are intentionally reused and are never
-        overwritten.
+        Provision the company Income Tax Slab from
+        the applicable Mauritius Statutory Rule Set.
         """
-        from frappe.utils import getdate
 
-        check_date = getdate(
-            self.readiness_date
-            or DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                "effective_from"
-            ]
+        from frappe.utils import getdate, nowdate
+
+        from mauritius_payroll.payroll.paye_tax_slab import (
+            ensure_company_tax_slab,
         )
 
-        existing = frappe.db.get_value(
-            "Income Tax Slab",
-            {
-                "company": self.company,
-                "currency": "MUR",
-                "docstatus": 1,
-                "effective_from": ["<=", check_date],
-            },
-            "name",
-            order_by="effective_from desc",
-        )
+        self.check_permission("write")
 
-        if existing:
-            return {
-                "company": self.company,
-                "income_tax_slab": existing,
-                "status": "Existing company Income Tax Slab reused",
-                "created": False,
-            }
-
-        company_abbr = frappe.db.get_value(
-            "Company",
+        return ensure_company_tax_slab(
             self.company,
-            "abbr",
+            getdate(self.readiness_date or nowdate()),
         )
-
-        if not company_abbr:
-            frappe.throw(
-                _("Company abbreviation is required.")
-            )
-
-        base_name = (
-            DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                "name"
-            ]
-        )
-
-        slab_name = f"{base_name} - {company_abbr}"
-
-        # If an unsubmitted/cancelled document already uses the preferred
-        # name, keep the operation non-destructive and choose another name.
-        if frappe.db.exists("Income Tax Slab", slab_name):
-            slab_name = f"{base_name} - {self.company}"
-
-        doc = frappe.get_doc({
-            "doctype": "Income Tax Slab",
-            "name": slab_name,
-            "company": self.company,
-            "currency": (
-                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                    "currency"
-                ]
-            ),
-            "effective_from": (
-                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                    "effective_from"
-                ]
-            ),
-            "allow_tax_exemption": (
-                DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                    "allow_tax_exemption"
-                ]
-            ),
-        })
-
-        for slab in (
-            DEFAULT_MAURITIUS_INCOME_TAX_SLAB_2026_2027[
-                "slabs"
-            ]
-        ):
-            doc.append(
-                "slabs",
-                slab,
-            )
-
-        doc.insert(ignore_permissions=True)
-        doc.submit()
-
-        frappe.db.commit()
-
-        return {
-            "company": self.company,
-            "income_tax_slab": doc.name,
-            "status": "Company Income Tax Slab created",
-            "created": True,
-        }
 
 
     def get_active_mauritius_rule_set(self, check_date):
