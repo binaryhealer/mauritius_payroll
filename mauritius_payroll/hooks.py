@@ -642,3 +642,19 @@ if _paye_submit_handler not in _paye_submit_handlers:
 doc_events["Salary Slip"]["before_submit"] = (
     _paye_submit_handlers
 )
+
+
+# Mauritius PAYE authorisation validation.
+_employee_events = doc_events.setdefault("Employee", {})
+_employee_validate = _employee_events.get("validate", [])
+
+if isinstance(_employee_validate, str):
+    _employee_validate = [_employee_validate]
+else:
+    _employee_validate = list(_employee_validate)
+
+_employee_validate.append(
+    "mauritius_payroll.payroll.paye_employee_authorisation.validate_employee_paye_authorisation"
+)
+
+_employee_events["validate"] = _employee_validate

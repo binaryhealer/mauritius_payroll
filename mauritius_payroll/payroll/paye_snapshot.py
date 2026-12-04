@@ -43,6 +43,7 @@ def build_paye_snapshot(salary_slip, projection):
     cumulative_relief = 0.0
     cumulative_chargeable = None
     cumulative_tax = None
+    withholding_details = None
 
     if edf_present:
 
@@ -92,13 +93,16 @@ def build_paye_snapshot(salary_slip, projection):
 
     else:
 
-        expected_paye = (
+        withholding_details = (
             mss.calculate_mauritius_no_edf_paye(
                 salary_slip,
                 projection["current_taxable"],
                 rules,
+                return_details=True,
             )
         )
+
+        expected_paye = withholding_details["current_paye"]
 
         calculation_method = "No EDF Flat Withholding"
 
@@ -112,7 +116,7 @@ def build_paye_snapshot(salary_slip, projection):
         )
 
     return {
-        "snapshot_version": 1,
+        "snapshot_version": 2,
         "source": "Mauritius PAYE Calculation",
         "employee": salary_slip.employee,
         "company": salary_slip.company,
@@ -125,6 +129,7 @@ def build_paye_snapshot(salary_slip, projection):
         "paye_periods": periods,
         "edf_present": edf_present,
         "employment_context": context,
+        "withholding_details": withholding_details,
         "actual_calculation": {
             "previous_taxable": projection["previous_taxable"],
             "current_taxable": projection["current_taxable"],
@@ -142,8 +147,9 @@ def build_paye_snapshot(salary_slip, projection):
         "projection_note": (
             "Estimated employer withholding assuming unchanged "
             "recurring earnings and current EDF. Future bonuses, "
-            "salary changes, termination, future EDF revisions "
-            "and incomplete payroll history may affect results."
+            "salary changes, termination, future EDF revisions, "
+            "PAYE authorisations, revocations and incomplete "
+            "payroll history may affect results."
         ),
     }
 
@@ -190,6 +196,94 @@ def protect_submitted_paye_snapshot(doc, method=None):
 
 
 
+def get_actual_paye_snapshot_comparison(snapshot):
+    """
+    Compare actual payroll calculation evidence independently
+    of estimated future withholding.
+    """
+
+    if not isinstance(snapshot, dict):
+        raise ValueError("Invalid PAYE snapshot structure.")
+
+    if snapshot.get("snapshot_version") != 2:
+        raise ValueError(
+            "PAYE snapshot must be recalculated to version 2."
+        )
+
+    required_fields = (
+        "snapshot_version",
+        "source",
+        "employee",
+        "company",
+        "currency",
+        "start_date",
+        "end_date",
+        "rule_set",
+        "calculation_method",
+        "income_year_period",
+        "paye_periods",
+        "edf_present",
+        "employment_context",
+        "withholding_details",
+        "actual_calculation",
+    )
+
+    for fieldname in required_fields:
+
+        if fieldname not in snapshot:
+
+            raise ValueError(
+                "Missing PAYE snapshot field: " + fieldname
+            )
+
+    result = {
+        fieldname: snapshot[fieldname]
+        for fieldname in required_fields
+    }
+
+    if result["withholding_details"] is not None:
+
+        details = dict(result["withholding_details"])
+
+        authorisation = details.get("authorisation")
+
+        if not isinstance(authorisation, dict):
+
+            raise ValueError(
+                "Invalid PAYE authorisation evidence."
+            )
+
+        details["authorisation"] = {
+            key: authorisation.get(key)
+            for key in (
+                "employee",
+                "company",
+                "remuneration_type",
+                "fees_only",
+                "rate",
+            )
+        }
+
+        if authorisation.get("rate"):
+
+            details["authorisation"].update({
+                "section": authorisation.get("section"),
+                "status": authorisation.get("status"),
+                "evidence_verified": (
+                    authorisation.get("evidence_verified")
+                ),
+                "authorisation_effective_date": (
+                    authorisation.get(
+                        "authorisation_effective_date"
+                    )
+                ),
+            })
+
+        result["withholding_details"] = details
+
+    return result
+
+
 def validate_paye_snapshot_submission(doc, method=None):
 
     from mauritius_payroll.payroll import salary_slip as mss
@@ -209,16 +303,21 @@ def validate_paye_snapshot_submission(doc, method=None):
         return
 
     if not doc.payroll_period:
-        return
+
+        frappe.throw(
+            "A Payroll Period is required for Mauritius "
+            "monthly payroll PAYE validation."
+        )
 
     tax_row = mss.get_income_tax_row(doc)
 
     if not tax_row:
-        if doc.get(SNAPSHOT_FIELD):
-            frappe.throw(
-                "PAYE snapshot exists but PAYE deduction is missing."
-            )
-        return
+
+        frappe.throw(
+            "Mauritius PAYE deduction row is missing. "
+            "Please recalculate the Salary Slip and check "
+            "the Salary Structure PAYE configuration."
+        )
 
     raw = doc.get(SNAPSHOT_FIELD)
 
@@ -237,12 +336,39 @@ def validate_paye_snapshot_submission(doc, method=None):
 
     expected = build_paye_snapshot(doc, projection)
 
-    if stored != expected:
+    try:
+
+        stored_actual = (
+            get_actual_paye_snapshot_comparison(stored)
+        )
+
+        expected_actual = (
+            get_actual_paye_snapshot_comparison(expected)
+        )
+
+    except ValueError as error:
+
+        frappe.throw(str(error))
+
+    if stored_actual != expected_actual:
+
         frappe.throw(
-            "Mauritius PAYE snapshot no longer matches "
+            "Mauritius actual PAYE snapshot no longer matches "
             "the current payroll calculation. "
             "Please recalculate the Salary Slip."
         )
+
+    # Refresh estimated withholding before submission.
+    # Actual calculation evidence must reconcile first.
+
+    doc.set(
+        SNAPSHOT_FIELD,
+        json.dumps(
+            expected,
+            default=str,
+            sort_keys=True,
+        ),
+    )
 
     if abs(
         flt(tax_row.amount)

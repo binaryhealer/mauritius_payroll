@@ -119,6 +119,7 @@ def calculate_mauritius_paye_projection(salary_slip):
 
     projected_relief = 0.0
     projected_tax_periods = None
+    future_monthly_breakdown = []
 
     if edf_present:
 
@@ -171,18 +172,44 @@ def calculate_mauritius_paye_projection(salary_slip):
 
         projected_chargeable = projected_taxable
 
-        monthly_future_paye = (
-            mss.calculate_mauritius_no_edf_paye(
-                salary_slip,
-                recurring_taxable,
-                rules,
+        from frappe.utils import add_months, get_last_day
+
+        future_paye_total = 0.0
+
+        for month_offset in range(
+            1, remaining_months + 1
+        ):
+
+            future_date = get_last_day(
+                add_months(start_date, month_offset)
             )
-        )
+
+            future_rules = (
+                mss.get_mauritius_statutory_rule_set(
+                    future_date
+                )
+            )
+
+            details = (
+                mss.calculate_mauritius_no_edf_paye(
+                    salary_slip,
+                    recurring_taxable,
+                    future_rules,
+                    calculation_date=future_date,
+                    return_details=True,
+                )
+            )
+
+            details["estimated"] = True
+
+            future_monthly_breakdown.append(details)
+
+            future_paye_total += details["current_paye"]
 
         projected_tax = (
             previous_paye
             + current_paye
-            + monthly_future_paye * remaining_months
+            + future_paye_total
         )
 
     deducted_to_date = (
@@ -212,4 +239,5 @@ def calculate_mauritius_paye_projection(salary_slip):
         ),
         "edf_present": edf_present,
         "estimated": True,
+        "future_monthly_breakdown": future_monthly_breakdown,
     }

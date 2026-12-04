@@ -12,6 +12,7 @@ def calculate_no_edf_payment(
     threshold=38462,
     default_rate=15,
     election_rate=0,
+    fees_only=False,
 ):
 
     current = as_amount(current_taxable)
@@ -45,7 +46,7 @@ def calculate_no_edf_payment(
 
         rate = election_rate
 
-    elif cumulative_taxable > threshold:
+    elif fees_only or cumulative_taxable > threshold:
 
         rate = default_rate
 
@@ -67,6 +68,7 @@ def calculate_no_edf_payment(
         "previous_month_taxable": previous,
         "cumulative_month_taxable": cumulative_taxable,
         "threshold": threshold,
+        "fees_only": bool(fees_only),
         "rate": rate,
         "cumulative_month_paye": cumulative_paye,
         "previous_month_paye": previous_paye,

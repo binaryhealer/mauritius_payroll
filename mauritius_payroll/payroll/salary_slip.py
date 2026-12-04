@@ -38,6 +38,22 @@ def apply_regional_deductions(salary_slip):
     if salary_slip.payroll_frequency != "Monthly":
         return
 
+    from mauritius_payroll.payroll.paye_employee_authorisation import (
+        get_employee_paye_remuneration_type,
+        STANDARD_EMPLOYEE,
+    )
+
+    remuneration_type = get_employee_paye_remuneration_type(
+        salary_slip.employee
+    )
+
+    if remuneration_type != STANDARD_EMPLOYEE:
+        frappe.throw(
+            "Director fee payroll requires statutory review "
+            "before processing. Director fee payroll is "
+            "not yet enabled."
+        )
+
     start_date = getdate(salary_slip.start_date)
 
     # Load approved Overtime Requests before calculating statutory
@@ -113,11 +129,16 @@ def apply_regional_deductions(salary_slip):
     apply_mauritius_fsc(salary_slip)
 
 
-    # Find the deduction component configured as Income Tax.
+    # PAYE must be calculated even when the result is zero.
     tax_row = get_income_tax_row(salary_slip)
 
     if not tax_row:
-        return
+
+        frappe.throw(
+            "Mauritius monthly payroll requires a PAYE "
+            "deduction component in the Salary Structure, "
+            "even when the calculated PAYE is zero."
+        )
 
     # Use the Income Tax Slab selected on the
     # Salary Structure Assignment.
@@ -2738,61 +2759,118 @@ def calculate_mauritius_no_edf_paye(
     salary_slip,
     current_taxable_emoluments,
     rules,
+    previous_month_taxable=0,
+    previous_month_paye=0,
+    calculation_date=None,
+    return_details=False,
 ):
     """
-    Calculate current-period PAYE when no EDF has been furnished.
-
-    Above the statutory threshold, 15% applies by default.
-    The employee may elect 20%.
-
-    At or below the threshold, no PAYE is withheld unless the
-    employee has voluntarily elected 15% or 20%.
+    Calculate no-EDF PAYE using applicable Employee
+    authorisation and the shared withholding engine.
     """
 
-    emoluments = flt(current_taxable_emoluments or 0)
-
-    threshold = flt(
-        rules.paye_no_edf_monthly_threshold or 0
+    from mauritius_payroll.payroll.paye_no_edf import (
+        calculate_no_edf_payment,
     )
 
-    default_rate = flt(
-        rules.paye_no_edf_default_rate or 15
+    from mauritius_payroll.payroll.paye_payment_history import (
+        as_amount,
     )
 
-    election = frappe.db.get_value(
-        "Employee",
-        salary_slip.employee,
-        "custom_mauritius_no_edf_paye_rate",
+    from mauritius_payroll.payroll.paye_employee_authorisation import (
+        resolve_employee_paye_authorisation,
+        STANDARD_EMPLOYEE,
     )
 
-    election_rate = flt(election or 0)
+    date_basis = (
+        "Explicit Calculation Date"
+        if calculation_date
+        else (
+            "Salary Slip Posting Date"
+            if salary_slip.posting_date
+            else "Salary Slip End Date"
+        )
+    )
 
-    if election_rate not in (0, 15, 20):
+    calculation_date = (
+        calculation_date
+        or salary_slip.posting_date
+        or salary_slip.end_date
+    )
+
+    if not calculation_date:
         frappe.throw(
-            _(
-                "No EDF PAYE Election for employee {0} "
-                "must be blank, 15 or 20."
-            ).format(salary_slip.employee)
+            "PAYE calculation date is required."
         )
 
-    if emoluments > threshold:
-        rate = (
-            election_rate
-            if election_rate
-            else default_rate
-        )
-    else:
-        if not election_rate:
-            return 0
-
-        rate = election_rate
-
-    return math.floor(
-        max(
-            0,
-            emoluments * rate / 100,
-        )
+    threshold = as_amount(
+        rules.paye_no_edf_monthly_threshold
     )
+
+    monthly_taxable = (
+        as_amount(current_taxable_emoluments)
+        + as_amount(previous_month_taxable)
+    )
+
+    authorisation = resolve_employee_paye_authorisation(
+        employee=salary_slip.employee,
+        company=salary_slip.company,
+        payment_date=calculation_date,
+        monthly_taxable=monthly_taxable,
+        threshold=threshold,
+        edf_present=False,
+    )
+
+    if authorisation["remuneration_type"] != STANDARD_EMPLOYEE:
+
+        frappe.throw(
+            "Director fee payroll requires statutory review "
+            "before processing. Director fee payroll is "
+            "not yet enabled."
+        )
+
+    try:
+
+        result = calculate_no_edf_payment(
+            current_taxable=current_taxable_emoluments or 0,
+            previous_month_taxable=previous_month_taxable,
+            previous_month_paye=previous_month_paye,
+            threshold=threshold,
+            default_rate=rules.paye_no_edf_default_rate,
+            election_rate=authorisation["rate"],
+            fees_only=False,
+        )
+
+    except ValueError as error:
+
+        frappe.throw(str(error))
+
+    if return_details:
+
+        return {
+            "calculation_date": str(getdate(calculation_date)),
+            "date_basis": date_basis,
+            "actual_payment_date_verified": False,
+            "rule_set": rules.name,
+            "threshold": float(result["threshold"]),
+            "default_rate": float(rules.paye_no_edf_default_rate),
+            "applied_rate": float(result["rate"]),
+            "current_taxable": float(result["current_taxable"]),
+            "previous_month_taxable": float(
+                result["previous_month_taxable"]
+            ),
+            "cumulative_month_taxable": float(
+                result["cumulative_month_taxable"]
+            ),
+            "previous_month_paye": float(
+                result["previous_month_paye"]
+            ),
+            "current_paye": float(result["current_paye"]),
+            "rounding_method": "Whole Rupee Floor",
+            "authorisation": authorisation,
+        }
+
+    return float(result["current_paye"])
 
 
 def get_edf_declaration_history(salary_slip):
@@ -3023,13 +3101,14 @@ def get_annual_edf_relief(salary_slip):
 
 def get_income_tax_row(salary_slip):
     """
-    Return the Salary Slip deduction row representing PAYE.
-
-    Do not depend on the component being named PAYE or
-    having a particular abbreviation.
+    Return the configured income tax deduction row.
+    Reject ambiguous multiple income tax components.
     """
 
-    for row in salary_slip.get("deductions"):
+    rows = []
+
+    for row in salary_slip.get("deductions", []):
+
         component = frappe.get_cached_value(
             "Salary Component",
             row.salary_component,
@@ -3045,9 +3124,18 @@ def get_income_tax_row(salary_slip):
             and component.variable_based_on_taxable_salary
             and component.is_income_tax_component
         ):
-            return row
 
-    return None
+            rows.append(row)
+
+    if len(rows) > 1:
+
+        frappe.throw(
+            "Multiple income tax deduction rows found. "
+            "Mauritius payroll requires exactly one PAYE "
+            "deduction component."
+        )
+
+    return rows[0] if rows else None
 
 
 def get_current_taxable_emoluments(salary_slip):
