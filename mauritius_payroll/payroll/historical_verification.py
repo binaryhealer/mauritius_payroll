@@ -327,13 +327,15 @@ def build_legacy_verification_snapshot(doc):
 
 def validate_supporting_evidence(doc):
 
+    import hashlib
+
     allowed_doctypes = (
         "Mauritius Historical Payroll Verification",
         "Mauritius Historical Arrear Verification",
+        "Mauritius PAYE Authorisation",
     )
 
     if doc.doctype not in allowed_doctypes:
-
         frappe.throw(
             _("Unsupported payroll verification document.")
         )
@@ -352,6 +354,7 @@ def validate_supporting_evidence(doc):
             "is_folder": 0,
         },
         pluck="name",
+        order_by="creation asc, name asc",
     )
 
     if not files:
@@ -360,31 +363,93 @@ def validate_supporting_evidence(doc):
               "and attached to this verification.")
         )
 
-    if len(files) != 1:
+    references = []
+    field_references = []
+    generic_references = []
+    hashes = set()
+
+    for name in files:
+
+        file_doc = frappe.get_doc("File", name)
+
+        file_doc.check_permission("read")
+
+        if (
+            not file_doc.is_private
+            or not file_doc.file_url.startswith(
+                "/private/files/"
+            )
+        ):
+
+            frappe.throw(
+                _("Historical payroll documentation "
+                  "must be private.")
+            )
+
+        fieldname = file_doc.attached_to_field
+
+        if fieldname == "supporting_document":
+            field_references.append(file_doc)
+
+        elif not fieldname:
+            generic_references.append(file_doc)
+
+        else:
+            frappe.throw(
+                _("Supporting file is attached to "
+                  "an unexpected document field.")
+            )
+
+        content = file_doc.get_content()
+
+        if not content:
+            frappe.throw(
+                _("Supporting payroll documentation "
+                  "is empty.")
+            )
+
+        if isinstance(content, str):
+            content = content.encode("utf-8")
+
+        hashes.add(
+            hashlib.sha256(content).hexdigest()
+        )
+
+        references.append(file_doc)
+
+    if len(hashes) != 1:
+
+        frappe.throw(
+            _("Supporting file references contain "
+              "different content.")
+        )
+
+    if len(field_references) > 1:
+
+        frappe.throw(
+            _("Ambiguous field-specific supporting "
+              "file references.")
+        )
+
+    if field_references:
+
+        selected = field_references[0]
+
+    elif len(generic_references) == 1:
+
+        selected = generic_references[0]
+
+    else:
+
         frappe.throw(
             _("Ambiguous supporting file reference.")
         )
 
-    file_doc = frappe.get_doc("File", files[0])
+    selected.flags.payroll_evidence_references = [
+        row.name for row in references
+    ]
 
-    file_doc.check_permission("read")
-
-    if (
-        not file_doc.is_private
-        or not file_doc.file_url.startswith("/private/files/")
-    ):
-        frappe.throw(
-            _("Historical payroll documentation must be private.")
-        )
-
-    content = file_doc.get_content()
-
-    if not content:
-        frappe.throw(
-            _("Supporting payroll documentation is empty.")
-        )
-
-    return file_doc
+    return selected
 
 
 def protect_verification_evidence(file_doc):
@@ -393,6 +458,7 @@ def protect_verification_evidence(file_doc):
         "File",
         "custom_mauritius_payroll_import_file",
     ):
+
         frappe.throw(
             _("Payroll file security is not installed.")
         )
@@ -401,14 +467,39 @@ def protect_verification_evidence(file_doc):
         protect_payroll_file_privacy,
     )
 
-    protect_payroll_file_privacy(file_doc)
-
-    file_doc.db_set(
-        "custom_mauritius_payroll_import_file",
-        1,
-        update_modified=False,
-        commit=False,
+    references = (
+        file_doc.flags.get("payroll_evidence_references")
+        or [file_doc.name]
     )
+
+    for name in references:
+
+        reference = frappe.get_doc("File", name)
+
+        if (
+            reference.file_url != file_doc.file_url
+            or reference.attached_to_doctype
+            != file_doc.attached_to_doctype
+            or reference.attached_to_name
+            != file_doc.attached_to_name
+            or not reference.is_private
+        ):
+
+            frappe.throw(
+                _("Supporting file reference changed "
+                  "during verification.")
+            )
+
+        reference.custom_mauritius_payroll_import_file = 1
+
+        protect_payroll_file_privacy(reference)
+
+        reference.db_set(
+            "custom_mauritius_payroll_import_file",
+            1,
+            update_modified=False,
+            commit=False,
+        )
 
 
 def submit_historical_verification(doc):

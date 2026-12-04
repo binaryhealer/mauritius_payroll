@@ -2863,10 +2863,11 @@
   "in_list_view": 0,
   "in_standard_filter": 0,
   "in_global_search": 0,
-  "read_only": 0,
+  "read_only": 1,
   "reqd": 0,
-  "hidden": 0,
-  "doctype": "Custom Field"
+  "hidden": 1,
+  "doctype": "Custom Field",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3268,12 +3269,13 @@
   "name": "Employee-custom_mauritius_paye_authorisation_date",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_authorisation_date",
   "label": "PAYE Authorisation Effective Date",
   "fieldtype": "Date",
-  "insert_after": "custom_mauritius_paye_authorisation_c"
+  "insert_after": "custom_mauritius_paye_authorisation_c",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3281,12 +3283,13 @@
   "name": "Employee-custom_mauritius_paye_authorisation_file",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_authorisation_file",
   "label": "Signed PAYE Authorisation",
   "fieldtype": "Attach",
-  "insert_after": "custom_mauritius_paye_authorisation_date"
+  "insert_after": "custom_mauritius_paye_authorisation_date",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3294,13 +3297,14 @@
   "name": "Employee-custom_mauritius_paye_revocation_date",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_revocation_date",
   "label": "PAYE Authorisation Revocation Date",
   "fieldtype": "Date",
   "insert_after": "custom_mauritius_paye_authorisation_file",
-  "description": "Leave blank while the employee's authorisation remains applicable."
+  "description": "Leave blank while the employee's authorisation remains applicable.",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3308,14 +3312,15 @@
   "name": "Employee-custom_mauritius_paye_authorisation_a",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_authorisation_a",
   "label": "A - Director / Board Member Fee: 20%",
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "custom_mauritius_no_edf_paye_rate",
-  "description": "Section A of signed MRA PAYE Authorisation."
+  "description": "Section A of signed MRA PAYE Authorisation.",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3323,14 +3328,15 @@
   "name": "Employee-custom_mauritius_paye_authorisation_b",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_authorisation_b",
   "label": "B - Above PAYE Threshold: 20%",
   "fieldtype": "Check",
   "default": "0",
   "insert_after": "custom_mauritius_paye_authorisation_a",
-  "description": "Section B of signed MRA PAYE Authorisation."
+  "description": "Section B of signed MRA PAYE Authorisation.",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3338,14 +3344,15 @@
   "name": "Employee-custom_mauritius_paye_authorisation_c",
   "module": "Mauritius Payroll",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0,
+  "read_only": 1,
+  "hidden": 1,
   "fieldname": "custom_mauritius_paye_authorisation_c",
   "label": "C - At or Below PAYE Threshold",
   "fieldtype": "Select",
   "options": "\n15\n20",
   "insert_after": "custom_mauritius_paye_authorisation_b",
-  "description": "Section C of signed MRA PAYE Authorisation."
+  "description": "Section C of signed MRA PAYE Authorisation.",
+  "no_copy": 1
  },
  {
   "doctype": "Custom Field",
@@ -3359,7 +3366,8 @@
   "insert_after": "custom_mauritius_paye_authorisation_file",
   "description": "Confirm that the signed MRA authorisation has been reviewed against the selected rates and effective date.",
   "reqd": 0,
-  "read_only": 0,
-  "hidden": 0
+  "read_only": 1,
+  "hidden": 1,
+  "no_copy": 1
  }
 ]

@@ -225,7 +225,51 @@ VERIFIED_FIELD = (
 )
 
 
+
+LEGACY_PAYE_AUTHORISATION_FIELDS = (
+    "custom_mauritius_no_edf_paye_rate",
+    "custom_mauritius_paye_authorisation_date",
+    "custom_mauritius_paye_authorisation_file",
+    "custom_mauritius_paye_revocation_date",
+    "custom_mauritius_paye_authorisation_a",
+    "custom_mauritius_paye_authorisation_b",
+    "custom_mauritius_paye_authorisation_c",
+    "custom_mauritius_paye_authorisation_verified",
+)
+
+
+def protect_legacy_paye_authorisation_fields(doc):
+
+    previous = doc.get_doc_before_save()
+
+    def normalise(value):
+
+        if value in (None, "", 0, "0"):
+            return ""
+
+        return str(value)
+
+    for fieldname in LEGACY_PAYE_AUTHORISATION_FIELDS:
+
+        old_value = normalise(
+            previous.get(fieldname)
+            if previous else None
+        )
+
+        new_value = normalise(doc.get(fieldname))
+
+        if old_value != new_value:
+
+            frappe.throw(
+                "Legacy Employee PAYE authorisation "
+                "fields cannot be modified. "
+                "Use Mauritius PAYE Authorisation."
+            )
+
+
 def validate_employee_paye_authorisation(doc, method=None):
+
+    protect_legacy_paye_authorisation_fields(doc)
 
     from frappe.utils import getdate
 

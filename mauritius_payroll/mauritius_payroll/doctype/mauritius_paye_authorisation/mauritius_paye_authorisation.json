@@ -1,0 +1,179 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius PAYE Authorisation",
+ "module": "Mauritius Payroll",
+ "autoname": "format:MPA-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "company",
+  "column_break_1",
+  "instruction_type",
+  "effective_date",
+  "categories_section",
+  "section_a",
+  "section_b",
+  "section_c",
+  "evidence_section",
+  "supporting_document",
+  "verification_notes",
+  "instruction_confirmed",
+  "audit_section",
+  "previous_instruction",
+  "verified_by",
+  "verified_on",
+  "evidence_snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1,
+   "fetch_from": "employee.company"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "instruction_type",
+   "label": "Instruction Type",
+   "fieldtype": "Select",
+   "options": "Authorisation\nRevocation",
+   "default": "Authorisation",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "effective_date",
+   "label": "Effective Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "categories_section",
+   "label": "PAYE Authorisation Categories",
+   "fieldtype": "Section Break",
+   "depends_on": "eval:doc.instruction_type=='Authorisation'"
+  },
+  {
+   "fieldname": "section_a",
+   "label": "A - Director / Board Member Fee: 20%",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "section_b",
+   "label": "B - Above PAYE Threshold: 20%",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "section_c",
+   "label": "C - At or Below PAYE Threshold",
+   "fieldtype": "Select",
+   "options": "\n15\n20"
+  },
+  {
+   "fieldname": "evidence_section",
+   "label": "Supporting Evidence",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Signed Supporting Document",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "instruction_confirmed",
+   "label": "Signed Instruction Reviewed and Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "audit_section",
+   "label": "Verification and Audit",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "previous_instruction",
+   "label": "Previous Instruction",
+   "fieldtype": "Link",
+   "options": "Mauritius PAYE Authorisation",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "evidence_snapshot",
+   "label": "Authorisation Evidence Snapshot",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 0,
+   "delete": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 0,
+   "delete": 1,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "effective_date",
+ "sort_order": "DESC",
+ "search_fields": "employee,company,instruction_type"
+}

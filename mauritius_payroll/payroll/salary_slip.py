@@ -2778,8 +2778,11 @@ def calculate_mauritius_no_edf_paye(
     )
 
     from mauritius_payroll.payroll.paye_employee_authorisation import (
-        resolve_employee_paye_authorisation,
         STANDARD_EMPLOYEE,
+    )
+
+    from mauritius_payroll.payroll.paye_authorisation_resolver import (
+        resolve_applicable_paye_authorisation,
     )
 
     date_basis = (
@@ -2812,7 +2815,7 @@ def calculate_mauritius_no_edf_paye(
         + as_amount(previous_month_taxable)
     )
 
-    authorisation = resolve_employee_paye_authorisation(
+    authorisation = resolve_applicable_paye_authorisation(
         employee=salary_slip.employee,
         company=salary_slip.company,
         payment_date=calculation_date,

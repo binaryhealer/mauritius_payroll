@@ -279,6 +279,39 @@ def get_actual_paye_snapshot_comparison(snapshot):
                 ),
             })
 
+        # Retain the applicable historical instruction identity.
+        # Future instructions that are not yet effective must
+        # not invalidate the current actual calculation.
+
+        if authorisation.get("instruction"):
+
+            details["authorisation"].update({
+                "instruction_source": (
+                    authorisation.get("instruction_source")
+                ),
+                "instruction": (
+                    authorisation.get("instruction")
+                ),
+                "instruction_type": (
+                    authorisation.get("instruction_type")
+                ),
+                "effective_date": (
+                    authorisation.get("effective_date")
+                ),
+                "evidence_sha256": (
+                    authorisation.get("evidence_sha256")
+                ),
+                "verified_by": (
+                    authorisation.get("verified_by")
+                ),
+                "verified_on": (
+                    authorisation.get("verified_on")
+                ),
+                "evidence_verified": (
+                    authorisation.get("evidence_verified")
+                ),
+            })
+
         result["withholding_details"] = details
 
     return result
