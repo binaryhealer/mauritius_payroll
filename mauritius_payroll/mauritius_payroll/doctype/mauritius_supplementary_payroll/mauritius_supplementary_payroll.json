@@ -57,7 +57,16 @@
   "accounting_section",
   "journal_entry",
   "payment_reference",
-  "payment_status"
+  "payment_status",
+  "settlement_journal_entry",
+  "settled_amount",
+  "actual_payment_date",
+  "payment_evidence",
+  "accounting_reconciled",
+  "payment_verified",
+  "payment_verified_by",
+  "payment_verified_on",
+  "settlement_snapshot"
  ],
  "fields": [
   {
@@ -310,7 +319,7 @@
   },
   {
    "fieldname": "journal_entry",
-   "label": "Journal Entry",
+   "label": "Accrual Journal Entry",
    "fieldtype": "Link",
    "options": "Journal Entry",
    "read_only": 1,
@@ -389,6 +398,74 @@
    "read_only": 1,
    "no_copy": 1,
    "description": "Development estimate only. Not authorised for payment."
+  },
+  {
+   "fieldname": "settlement_journal_entry",
+   "label": "Settlement Journal Entry",
+   "fieldtype": "Link",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "settled_amount",
+   "label": "Settled Amount",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "actual_payment_date",
+   "label": "Actual Payment Date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_evidence",
+   "label": "Payment Evidence",
+   "fieldtype": "Attach",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "accounting_reconciled",
+   "label": "Accounting Reconciled",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_verified",
+   "label": "Payment Verified",
+   "fieldtype": "Check",
+   "default": "0",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_verified_by",
+   "label": "Payment Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_verified_on",
+   "label": "Payment Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "settlement_snapshot",
+   "label": "Settlement Snapshot",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [

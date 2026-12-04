@@ -54,6 +54,12 @@ def reconcile_supplementary_accounting(
             "Accounting preview identity mismatch."
         )
 
+    validate_accounting_reference_ownership(
+        doc,
+        accrual_name,
+        settlement_name,
+    )
+
     accrual = frappe.get_doc(
         "Journal Entry",
         accrual_name,
@@ -262,3 +268,59 @@ def reconcile_supplementary_accounting(
             "Statutory compliance remains subject to verification.",
         ],
     }
+
+
+def validate_accounting_reference_ownership(
+    doc,
+    accrual_name,
+    settlement_name,
+):
+    """
+    Check whether either Journal Entry is already associated
+    with another supplementary payroll record.
+
+    Read-only development safeguard. Does not reserve,
+    assign or recognise accounting references.
+    """
+
+    if frappe.local.site != "payroll-final-test.local":
+        frappe.throw("Restricted to development testing.")
+
+    doc.check_permission("read")
+
+    if not accrual_name or not settlement_name:
+        frappe.throw("Both accounting references are required.")
+
+    if accrual_name == settlement_name:
+        frappe.throw("Accounting references must be different.")
+
+    references = (accrual_name, settlement_name)
+
+    matches = frappe.db.sql(
+        """
+        SELECT
+            name,
+            journal_entry,
+            settlement_journal_entry
+        FROM `tabMauritius Supplementary Payroll`
+        WHERE name != %s
+          AND (
+              journal_entry IN (%s, %s)
+              OR settlement_journal_entry IN (%s, %s)
+          )
+        """,
+        (
+            doc.name or "",
+            *references,
+            *references,
+        ),
+        as_dict=True,
+    )
+
+    if matches:
+        frappe.throw(
+            "Accounting reference already assigned to "
+            "another Supplementary Payroll record."
+        )
+
+    return True

@@ -110,6 +110,19 @@ class MauritiusSupplementaryPayroll(Document):
         ):
             self.set(fieldname, 0)
 
+        # Payment lifecycle values must not be supplied
+        # manually through ordinary draft document saves.
+
+        self.settlement_journal_entry = None
+        self.settled_amount = 0
+        self.actual_payment_date = None
+        self.payment_evidence = None
+        self.accounting_reconciled = 0
+        self.payment_verified = 0
+        self.payment_verified_by = None
+        self.payment_verified_on = None
+        self.settlement_snapshot = None
+
         self.populate_payment_history_preview()
         self.populate_financial_preview()
 
