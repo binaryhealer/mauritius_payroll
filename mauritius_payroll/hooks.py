@@ -827,3 +827,45 @@ for _hook_name in ("after_install", "after_migrate"):
         _existing.append(_payment_evidence_installer)
 
     globals()[_hook_name] = _existing
+
+
+# Supplementary payroll integration safeguards
+
+_supplementary_integration_hooks = {
+    "Salary Slip": {
+        "before_submit": [
+            "mauritius_payroll.payroll.supplementary_integration.protect_regular_payroll_sources",
+        ],
+        "before_update_after_submit": [
+            "mauritius_payroll.payroll.supplementary_integration.protect_regular_payroll_sources",
+        ],
+    },
+    "Additional Salary": {
+        "before_cancel": [
+            "mauritius_payroll.payroll.supplementary_integration.protect_supplementary_source_cancellation",
+        ],
+        "before_update_after_submit": [
+            "mauritius_payroll.payroll.supplementary_integration.protect_supplementary_source_cancellation",
+        ],
+    },
+}
+
+for _doctype, _events in _supplementary_integration_hooks.items():
+
+    for _event, _handlers in _events.items():
+
+        _existing = doc_events.setdefault(
+            _doctype, {}
+        ).get(_event, [])
+
+        if isinstance(_existing, str):
+            _existing = [_existing]
+
+        _existing = list(_existing or [])
+
+        for _handler in _handlers:
+
+            if _handler not in _existing:
+                _existing.append(_handler)
+
+        doc_events[_doctype][_event] = _existing
