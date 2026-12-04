@@ -24,6 +24,10 @@
   "gross_amount",
   "remarks",
   "calculation_section",
+  "financial_preview_section",
+  "estimated_taxable_amount",
+  "estimated_paye",
+  "financial_preview_status",
   "taxable_amount",
   "previous_month_taxable",
   "previous_month_paye",
@@ -322,6 +326,33 @@
    "options": "Not Processed\nPaid\nReversed",
    "default": "Not Processed",
    "read_only": 1
+  },
+  {
+   "fieldname": "financial_preview_section",
+   "label": "Financial Preview - Not Authorised",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "estimated_taxable_amount",
+   "label": "Estimated Taxable Remuneration",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "estimated_paye",
+   "label": "Estimated PAYE",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Development estimate only. Not an authorised statutory deduction."
+  },
+  {
+   "fieldname": "financial_preview_status",
+   "label": "Financial Preview Status",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
   }
  ],
  "permissions": [

@@ -111,6 +111,62 @@ class MauritiusSupplementaryPayroll(Document):
             self.set(fieldname, 0)
 
         self.populate_payment_history_preview()
+        self.populate_financial_preview()
+
+    def populate_financial_preview(self):
+
+        import json
+
+        self.estimated_taxable_amount = 0
+        self.estimated_paye = 0
+        self.financial_preview_status = "Not Calculated"
+
+        if frappe.local.site != "payroll-final-test.local":
+            return
+
+        from mauritius_payroll.payroll.supplementary_calculation import (
+            preview_supplementary_calculation,
+        )
+
+        result = preview_supplementary_calculation(self)
+
+        self.estimated_taxable_amount = flt(
+            result.get("estimated_taxable_amount") or 0
+        )
+
+        if result["estimated_paye"] is not None:
+
+            self.estimated_paye = flt(
+                result["estimated_paye"]
+            )
+
+            self.financial_preview_status = (
+                "Estimated - Manual Review Required"
+            )
+
+        else:
+
+            self.financial_preview_status = (
+                "Not Calculated - Manual Review Required"
+            )
+
+        self.calculation_status = "Manual Review Required"
+
+        snapshot = json.loads(
+            self.calculation_snapshot
+        )
+
+        snapshot["financial_preview"] = result
+
+        self.calculation_snapshot = json.dumps(
+            snapshot,
+            default=str,
+            sort_keys=True,
+        )
+
+        self.review_reason = chr(10).join(
+            sorted(set(result["review_reasons"]))
+        )
 
     def populate_payment_history_preview(self):
 
