@@ -46,6 +46,37 @@ def build_paye_snapshot(salary_slip, projection):
 
     edf_present = projection["edf_present"]
 
+    if edf_present and frappe.conf.get(
+        "mauritius_edf_transition_enabled", 0
+    ):
+
+        from mauritius_payroll.payroll.edf_transition_history import (
+            resolve_edf_transition,
+        )
+
+        for declaration in mss.get_edf_declaration_history(
+            salary_slip
+        ):
+
+            if getdate(
+                declaration.custom_mauritius_edf_effective_from
+            ) <= getdate(salary_slip.end_date):
+
+                transition = resolve_edf_transition(
+                    salary_slip,
+                    declaration,
+                    period_number,
+                    total_periods=periods,
+                )
+
+                if transition is not None:
+
+                    edf_evidence = dict(edf_evidence)
+
+                    edf_evidence["transition"] = transition
+
+                break
+
     context = None
     annual_relief = 0.0
     cumulative_relief = 0.0

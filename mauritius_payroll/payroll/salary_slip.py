@@ -3332,11 +3332,37 @@ def get_cumulative_edf_relief(
             # Initial EDF relief is based on employment
             # commencement, including a late initial EDF.
 
-            cumulative_relief += (
-                annual_amount
-                * flt(elapsed_periods)
-                / flt(initial_divisor)
-            )
+            transition = None
+
+            if frappe.conf.get(
+                "mauritius_edf_transition_enabled", 0
+            ):
+
+                from mauritius_payroll.payroll.edf_transition_history import (
+                    resolve_edf_transition,
+                )
+
+                transition = resolve_edf_transition(
+                    salary_slip,
+                    declaration,
+                    period_number,
+                    total_periods=paye_periods,
+                )
+
+            if transition is not None:
+
+                cumulative_relief += flt(
+                    transition["calculation"]
+                    ["cumulative_relief"]
+                )
+
+            else:
+
+                cumulative_relief += (
+                    annual_amount
+                    * flt(elapsed_periods)
+                    / flt(initial_divisor)
+                )
 
         else:
 

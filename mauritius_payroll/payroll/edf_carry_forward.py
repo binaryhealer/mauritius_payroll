@@ -143,6 +143,20 @@ def get_edf_carry_forward_source(salary_slip):
         return None
 
     if (
+        frappe.local.site != "payroll-final-test.local"
+        or not cint(
+            frappe.conf.get(
+                "mauritius_edf_transition_enabled", 0
+            )
+        )
+    ):
+
+        frappe.throw(
+            "Previous-year EDF carry-forward is currently "
+            "restricted to controlled development testing."
+        )
+
+    if (
         get_employee_paye_remuneration_type(
             salary_slip.employee
         ) != STANDARD_EMPLOYEE

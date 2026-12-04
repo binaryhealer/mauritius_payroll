@@ -305,12 +305,12 @@ DEFAULT_MAURITIUS_RULE_SET_2026_2027 = {
     "effective_from": "2026-07-01",
     "effective_to": "2027-06-30",
     "source_reference": (
-        "Income Tax Regulations 1996, Regulation 3A, "
-        "Second Schedule; amended by GN No. 95 of 2025"
+        "Income Tax Act, First Schedule Part I and "
+        "section 16C(3), as amended by Finance Act 2026, "
+        "Act No. 14 of 2026, sections 7(b) and 7(v)"
     ),
     "source_url": (
-        "https://www.mra.mu/download/"
-        "ITaxRegulationsGN78of1996.pdf"
+        "https://mra.mu/download/FinanceAct2026.pdf"
     ),
     "notes": (
         "Initial rule set created from the validated "
@@ -463,11 +463,38 @@ def ensure_default_statutory_rule_sets():
             rule_set_name,
         )
 
+        changed = False
+
         if not existing.get("paye_tax_bands"):
 
             append_default_paye_tax_bands(existing)
 
+            changed = True
+
+        for fieldname in (
+            "source_reference",
+            "source_url",
+        ):
+
+            expected = (
+                DEFAULT_MAURITIUS_RULE_SET_2026_2027
+                [fieldname]
+            )
+
+            if existing.get(fieldname) != expected:
+
+                existing.set(fieldname, expected)
+
+                changed = True
+
+        if changed:
+
             existing.save(ignore_permissions=True)
+
+            frappe.clear_document_cache(
+                existing.doctype,
+                existing.name,
+            )
 
         return
 
