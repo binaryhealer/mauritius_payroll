@@ -21,6 +21,24 @@ from mauritius_payroll.payroll.statutory_rules import (
 )
 
 
+
+def refresh_mauritius_gross_pay(salary_slip):
+    # Refresh gross salary using standard HRMS earning totals.
+
+    salary_slip.gross_pay = (
+        salary_slip.get_component_totals(
+            "earnings",
+            depends_on_payment_days=1,
+        )
+    )
+
+    salary_slip.base_gross_pay = flt(
+        flt(salary_slip.gross_pay)
+        * flt(salary_slip.exchange_rate),
+        salary_slip.precision("base_gross_pay"),
+    )
+
+
 def apply_regional_deductions(salary_slip):
     """
     Apply Mauritius-specific PAYE calculation.
@@ -134,6 +152,9 @@ def apply_regional_deductions(salary_slip):
     # Calculate and snapshot taxable Mauritius fringe benefits.
     apply_mauritius_fringe_benefits(salary_slip)
 
+    # Refresh gross after regional earnings are calculated.
+    refresh_mauritius_gross_pay(salary_slip)
+
     period_number = get_mauritius_document_paye_period(
         salary_slip
     )
@@ -163,6 +184,9 @@ def apply_regional_deductions(salary_slip):
     )
 
     apply_mauritius_salary_slip_arrears(salary_slip)
+
+    # Refresh gross after arrears processing.
+    refresh_mauritius_gross_pay(salary_slip)
 
 
 
@@ -2258,6 +2282,18 @@ def apply_mauritius_transport_allowance(salary_slip):
         salary_slip
     )
 
+    if private_car_transport < 0 or bus_fare < 0:
+        frappe.throw(
+            "Negative transport earnings require manual review."
+        )
+
+    if private_car_transport > 0 and bus_fare > 0:
+        frappe.throw(
+            "Both Bus Fare and Private Car Transport Allowance "
+            "are present on this Salary Slip. Review the employee's "
+            "transport arrangement before processing payroll."
+        )
+
     total_transport = private_car_transport + bus_fare
 
     salary_slip.custom_mauritius_transport_allowance_total = (
@@ -2313,7 +2349,7 @@ def apply_mauritius_transport_allowance(salary_slip):
     monthly_basic = flt(assignment.base)
 
     exempt_amount = min(
-        total_transport,
+        private_car_transport,
         monthly_basic * basic_percent,
         maximum_exemption,
     )
