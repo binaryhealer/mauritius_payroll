@@ -1,0 +1,351 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Supplementary Payroll",
+ "module": "Mauritius Payroll",
+ "autoname": "format:MSP-{YYYY}-{#####}",
+ "engine": "InnoDB",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "allow_rename": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "field_order": [
+  "employee_section",
+  "employee",
+  "employee_name",
+  "company",
+  "employee_column",
+  "payment_date",
+  "currency",
+  "remuneration_section",
+  "salary_component",
+  "additional_salary",
+  "gross_amount",
+  "remarks",
+  "calculation_section",
+  "taxable_amount",
+  "previous_month_taxable",
+  "previous_month_paye",
+  "previous_year_taxable",
+  "previous_year_paye",
+  "paye",
+  "csg_employee",
+  "nsf_employee",
+  "fsc",
+  "total_deductions",
+  "net_payable",
+  "employer_section",
+  "csg_employer",
+  "nsf_employer",
+  "hrdc",
+  "prgf",
+  "total_employer_contributions",
+  "total_employer_cost",
+  "review_section",
+  "calculation_status",
+  "review_reason",
+  "calculation_snapshot",
+  "accounting_section",
+  "journal_entry",
+  "payment_reference",
+  "payment_status"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_section",
+   "label": "Employee Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee Name",
+   "fieldtype": "Data",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "fetch_from": "employee.company",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payment_date",
+   "label": "Intended Payment Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1,
+   "default": "Today"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "default": "MUR",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "remuneration_section",
+   "label": "Remuneration",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "salary_component",
+   "label": "Salary Component",
+   "fieldtype": "Link",
+   "options": "Salary Component",
+   "reqd": 1
+  },
+  {
+   "fieldname": "additional_salary",
+   "label": "Additional Salary",
+   "fieldtype": "Link",
+   "options": "Additional Salary"
+  },
+  {
+   "fieldname": "gross_amount",
+   "label": "Gross Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "calculation_section",
+   "label": "Payroll Calculation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "taxable_amount",
+   "label": "Taxable Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "previous_month_taxable",
+   "label": "Earlier Taxable Payments This Month",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Unverified payroll history preview. Not confirmed actual payment history."
+  },
+  {
+   "fieldname": "previous_month_paye",
+   "label": "Earlier PAYE This Month",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Unverified payroll history preview. Not confirmed actual payment history."
+  },
+  {
+   "fieldname": "previous_year_taxable",
+   "label": "Earlier Taxable Payments This Income Year",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Unverified payroll history preview. Not confirmed actual payment history."
+  },
+  {
+   "fieldname": "previous_year_paye",
+   "label": "Earlier PAYE This Income Year",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "description": "Unverified payroll history preview. Not confirmed actual payment history."
+  },
+  {
+   "fieldname": "paye",
+   "label": "PAYE",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "csg_employee",
+   "label": "Employee CSG",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nsf_employee",
+   "label": "Employee NSF",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fsc",
+   "label": "Fair Share Contribution",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_deductions",
+   "label": "Total Deductions",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_payable",
+   "label": "Net Payable",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employer_section",
+   "label": "Employer Contributions",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "csg_employer",
+   "label": "Employer CSG",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nsf_employer",
+   "label": "Employer NSF",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hrdc",
+   "label": "HRDC Levy",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prgf",
+   "label": "PRGF",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_employer_contributions",
+   "label": "Employer Contributions",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_employer_cost",
+   "label": "Total Employer Cost",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "review_section",
+   "label": "Calculation Status",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "calculation_status",
+   "label": "Calculation Status",
+   "fieldtype": "Select",
+   "options": "Draft\nCalculated\nManual Review Required",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "review_reason",
+   "label": "Review Reason",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calculation_snapshot",
+   "label": "Calculation Snapshot",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "accounting_section",
+   "label": "Accounting and Payment",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "journal_entry",
+   "label": "Journal Entry",
+   "fieldtype": "Link",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_reference",
+   "label": "Payment Reference",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "payment_status",
+   "label": "Payment Status",
+   "fieldtype": "Select",
+   "options": "Not Processed\nPaid\nReversed",
+   "default": "Not Processed",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ]
+}
