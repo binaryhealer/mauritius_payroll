@@ -27,6 +27,7 @@
   "eoy_bonus_expense_account",
   "transport_expense_account",
   "overtime_expense_account",
+  "director_fees_expense_account",
   "setup_section",
   "notes"
  ],
@@ -188,6 +189,14 @@
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
+  },
+  {
+   "fieldname": "director_fees_expense_account",
+   "fieldtype": "Link",
+   "label": "Director's Fees Expense Account",
+   "options": "Account",
+   "reqd": 0,
+   "description": "Required only when processing director fees. Select an active expense ledger for this company."
   }
  ],
  "index_web_pages_for_search": 1,

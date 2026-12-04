@@ -43,16 +43,74 @@ def apply_regional_deductions(salary_slip):
         STANDARD_EMPLOYEE,
     )
 
-    remuneration_type = get_employee_paye_remuneration_type(
-        salary_slip.employee
+    from mauritius_payroll.payroll.director_remuneration import (
+        get_director_remuneration_context,
+    )
+
+    director_context = get_director_remuneration_context(
+        salary_slip
+    )
+
+    remuneration_type = director_context["remuneration_type"]
+
+    from frappe.utils import cint
+
+    from mauritius_payroll.payroll.director_remuneration import (
+        validate_director_fee_recognition,
+    )
+
+    from mauritius_payroll.payroll.director_salary_structure import (
+        get_structure_type,
+        DIRECTOR_STRUCTURE,
     )
 
     if remuneration_type != STANDARD_EMPLOYEE:
+
+        if not cint(
+            frappe.conf.get(
+                "mauritius_director_payroll_enabled", 0
+            )
+        ):
+
+            frappe.throw(
+                "Director fee payroll is not enabled "
+                "for this site."
+            )
+
+        if has_submitted_mauritius_edf(salary_slip):
+
+            frappe.throw(
+                "Director fee payroll with EDF "
+                "requires manual review."
+            )
+
+    if not salary_slip.salary_structure:
+
         frappe.throw(
-            "Director fee payroll requires statutory review "
-            "before processing. Director fee payroll is "
-            "not yet enabled."
+            "Salary Structure is required."
         )
+
+    structure = frappe.get_doc(
+        "Salary Structure",
+        salary_slip.salary_structure,
+    )
+
+    structure_type = get_structure_type(structure)
+
+    if (
+        director_context["fees_only"]
+        != (structure_type == DIRECTOR_STRUCTURE)
+    ):
+
+        frappe.throw(
+            "Director remuneration and Salary Structure "
+            "classification do not match."
+        )
+
+    validate_director_fee_recognition(
+        salary_slip,
+        director_context,
+    )
 
     start_date = getdate(salary_slip.start_date)
 
@@ -244,6 +302,14 @@ def apply_regional_deductions(salary_slip):
 
 
 def get_mauritius_csg_base(salary_slip, treatment):
+
+    from mauritius_payroll.payroll.director_remuneration import (
+        is_director_csg_eligible,
+    )
+
+    if not is_director_csg_eligible(salary_slip):
+        return 0
+
     total = 0
     for row in salary_slip.get("earnings", []):
         component_treatment = frappe.get_cached_value(
@@ -586,6 +652,14 @@ def is_mauritius_nsf_age_eligible(salary_slip):
 
 
 def get_mauritius_nsf_base(salary_slip):
+
+    from mauritius_payroll.payroll.director_remuneration import (
+        is_employment_contribution_eligible,
+    )
+
+    if not is_employment_contribution_eligible(salary_slip):
+        return 0
+
     total = 0
     for row in salary_slip.get("earnings", []):
         is_nsf_base = frappe.get_cached_value(
@@ -699,6 +773,14 @@ def is_mauritius_prgf_eligible(salary_slip):
 
 
 def get_mauritius_prgf_base(salary_slip):
+
+    from mauritius_payroll.payroll.director_remuneration import (
+        is_employment_contribution_eligible,
+    )
+
+    if not is_employment_contribution_eligible(salary_slip):
+        return 0
+
     total = 0
     for row in salary_slip.get("earnings", []):
         is_prgf_base = frappe.get_cached_value(
@@ -784,6 +866,14 @@ def is_mauritius_hrdc_age_eligible(salary_slip):
 
 
 def get_mauritius_hrdc_base(salary_slip):
+
+    from mauritius_payroll.payroll.director_remuneration import (
+        is_employment_contribution_eligible,
+    )
+
+    if not is_employment_contribution_eligible(salary_slip):
+        return 0
+
     total = 0
     for row in salary_slip.get("earnings", []):
         is_hrdc_base = frappe.get_cached_value(
@@ -2824,13 +2914,54 @@ def calculate_mauritius_no_edf_paye(
         edf_present=False,
     )
 
-    if authorisation["remuneration_type"] != STANDARD_EMPLOYEE:
+    from mauritius_payroll.payroll.director_remuneration import (
+        get_director_remuneration_context,
+        validate_director_fee_recognition,
+    )
+
+    director_context = get_director_remuneration_context(
+        salary_slip
+    )
+
+    if (
+        authorisation["remuneration_type"]
+        != director_context["remuneration_type"]
+    ):
 
         frappe.throw(
-            "Director fee payroll requires statutory review "
-            "before processing. Director fee payroll is "
-            "not yet enabled."
+            "PAYE remuneration classification mismatch."
         )
+
+    recognition = validate_director_fee_recognition(
+        salary_slip,
+        director_context,
+    )
+
+    is_future_estimate = (
+        getdate(calculation_date)
+        > getdate(
+            salary_slip.posting_date
+            or salary_slip.end_date
+        )
+    )
+
+    if (
+        is_future_estimate
+        and director_context["is_director"]
+    ):
+
+        recognition = {
+            "recognition_required": (
+                director_context["director_fees"] > 0
+            ),
+            "recognition_date": None,
+            "recognition_confirmed": False,
+            "already_accrued": None,
+            "estimated": True,
+            "projected_calculation_date": str(
+                getdate(calculation_date)
+            ),
+        }
 
     try:
 
@@ -2841,7 +2972,7 @@ def calculate_mauritius_no_edf_paye(
             threshold=threshold,
             default_rate=rules.paye_no_edf_default_rate,
             election_rate=authorisation["rate"],
-            fees_only=False,
+            fees_only=director_context["fees_only"],
         )
 
     except ValueError as error:
@@ -2871,6 +3002,14 @@ def calculate_mauritius_no_edf_paye(
             "current_paye": float(result["current_paye"]),
             "rounding_method": "Whole Rupee Floor",
             "authorisation": authorisation,
+            **(
+                {
+                    "director_remuneration": director_context,
+                    "director_recognition": recognition,
+                }
+                if director_context["is_director"]
+                else {}
+            ),
         }
 
     return float(result["current_paye"])

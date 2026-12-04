@@ -157,8 +157,26 @@ def get_statutory_amounts(salary_slip):
 
 def get_statutory_eligibility(salary_slip, bases):
 
+    from mauritius_payroll.payroll.director_remuneration import (
+        is_director_csg_eligible,
+        is_employment_contribution_eligible,
+    )
+
+    employment_eligible = (
+        is_employment_contribution_eligible(salary_slip)
+    )
+
+    if not employment_eligible:
+
+        return {
+            "csg": is_director_csg_eligible(salary_slip),
+            "nsf": False,
+            "hrdc": False,
+            "prgf": False,
+        }
+
     return {
-        "csg": True,
+        "csg": is_director_csg_eligible(salary_slip),
         "nsf": (
             bool(mss.is_mauritius_nsf_age_eligible(salary_slip))
             if bases["nsf"] > 0 else None
@@ -204,16 +222,44 @@ def get_contractual_salary_information(salary_slip):
             _("Conflicting Salary Structure Assignments.")
         )
 
-    return {
+    from mauritius_payroll.payroll.director_salary_structure import (
+        get_structure_type,
+        DIRECTOR_STRUCTURE,
+    )
+
+    structure = frappe.get_doc(
+        "Salary Structure",
+        assignment.salary_structure,
+    )
+
+    structure_type = get_structure_type(structure)
+
+    fees_only = structure_type == DIRECTOR_STRUCTURE
+
+    result = {
         "salary_assignment": assignment.name,
         "salary_structure": assignment.salary_structure,
         "effective_from": str(assignment.from_date),
-        "contractual_basic": flt(assignment.base),
+        "contractual_basic": (
+            0.0 if fees_only else flt(assignment.base)
+        ),
         "mid_month_change": (
             getdate(assignment.from_date)
             > getdate(salary_slip.start_date)
         ),
     }
+
+    if fees_only:
+
+        result.update({
+            "structure_type": structure_type,
+            "assignment_base": flt(assignment.base),
+            "assigned_recurring_director_fees": (
+                flt(assignment.base)
+            ),
+        })
+
+    return result
 
 
 def get_eoy_information(salary_slip, earnings):

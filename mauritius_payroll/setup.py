@@ -144,6 +144,25 @@ STATUTORY_SALARY_COMPONENTS = {
 }
 
 
+STATUTORY_SALARY_COMPONENTS["Director's Fees"] = {
+    "salary_component_abbr": "DF",
+    "type": "Earning",
+    "is_tax_applicable": 1,
+    "depends_on_payment_days": 0,
+    "do_not_include_in_total": 0,
+    "do_not_include_in_accounts": 0,
+    "statistical_component": 0,
+    "is_flexible_benefit": 0,
+    "custom_mauritius_csg_treatment": "",
+    "custom_mauritius_eoy_bonus_qualifying_earning": 0,
+    "custom_mauritius_transport_treatment": "",
+    "custom_mauritius_nsf_base": 0,
+    "custom_mauritius_hrdc_levy_base": 0,
+    "custom_mauritius_prgf_base": 0,
+}
+
+
+
 
 ARREAR_STATUTORY_COMPONENTS = {
 

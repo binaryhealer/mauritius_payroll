@@ -1,4 +1,15 @@
 frappe.ui.form.on("Mauritius Payroll Company Setup", {
+    setup(frm) {
+        frm.set_query("director_fees_expense_account", () => ({
+            filters: {
+                company: frm.doc.company,
+                root_type: "Expense",
+                is_group: 0,
+                disabled: 0
+            }
+        }));
+    },
+
     refresh(frm) {
         if (frm.is_new()) {
             return;

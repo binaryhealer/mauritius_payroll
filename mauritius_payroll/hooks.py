@@ -447,6 +447,12 @@ fixtures = [
                     "Salary Slip-custom_mauritius_fringe_benefit_total",
                     "Salary Slip-custom_mauritius_loan_fringe_benefits",
                     "Salary Slip-custom_mauritius_statutory_snapshot",
+                    'Employee-custom_mauritius_director_capacity',
+                    'Employee-custom_mauritius_director_employment_status',
+                    'Salary Slip-custom_mauritius_director_recognition_date',
+                    'Salary Slip-custom_mauritius_director_fees_accrued',
+                    'Salary Slip-custom_mauritius_director_recognition_confirmed',
+                    'Salary Structure-custom_mauritius_structure_type',
                 ],
             ]
         ],
@@ -658,3 +664,70 @@ _employee_validate.append(
 )
 
 _employee_events["validate"] = _employee_validate
+
+
+# MAURITIUS DIRECTOR SALARY STRUCTURE CONTROLS
+
+for _doctype, _handler in (
+    (
+        "Salary Structure",
+        "mauritius_payroll.payroll.director_salary_structure."
+        "validate_director_salary_structure",
+    ),
+    (
+        "Salary Structure Assignment",
+        "mauritius_payroll.payroll.director_salary_structure."
+        "validate_director_salary_structure_assignment",
+    ),
+):
+
+    _events = doc_events.setdefault(_doctype, {})
+
+    _existing = _events.get("validate")
+
+    if not _existing:
+        _events["validate"] = [_handler]
+
+    elif isinstance(_existing, str):
+        _events["validate"] = [_existing, _handler]
+
+    elif isinstance(_existing, (list, tuple)):
+        _events["validate"] = list(_existing)
+
+        if _handler not in _events["validate"]:
+            _events["validate"].append(_handler)
+
+    else:
+        raise RuntimeError(
+            "Unexpected director validation hook configuration."
+        )
+
+
+# MAURITIUS FINAL DIRECTOR SAFEGUARDS
+
+for _doctype, _event, _handler in (
+    (
+        "Employee",
+        "validate",
+        "mauritius_payroll.payroll.director_safeguards."
+        "validate_employee_director_classification",
+    ),
+    (
+        "Salary Slip",
+        "before_submit",
+        "mauritius_payroll.payroll.director_safeguards."
+        "validate_final_director_payroll",
+    ),
+):
+
+    _events = doc_events.setdefault(_doctype, {})
+
+    _existing = _events.get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+
+    _events[_event] = list(_existing)
+
+    if _handler not in _events[_event]:
+        _events[_event].insert(0, _handler)

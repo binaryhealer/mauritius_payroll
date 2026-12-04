@@ -29,6 +29,7 @@ class MauritiusPayrollCompanySetup(Document):
             "eoy_bonus_expense_account",
             "transport_expense_account",
             "overtime_expense_account",
+            "director_fees_expense_account",
         ]
 
         for fieldname in account_fields:
@@ -49,6 +50,27 @@ class MauritiusPayrollCompanySetup(Document):
                         self.meta.get_label(fieldname),
                         self.company,
                     )
+                )
+
+        if self.director_fees_expense_account:
+
+            account = frappe.db.get_value(
+                "Account",
+                self.director_fees_expense_account,
+                ["root_type", "is_group", "disabled"],
+                as_dict=True,
+            )
+
+            if (
+                not account
+                or account.root_type != "Expense"
+                or account.is_group
+                or account.disabled
+            ):
+
+                frappe.throw(
+                    "Director's Fees Expense Account must "
+                    "be an active expense ledger account."
                 )
 
         if self.cost_center:
@@ -216,6 +238,12 @@ class MauritiusPayrollCompanySetup(Document):
             "Transport Allowance": self.transport_expense_account,
             "Overtime": self.overtime_expense_account,
         }
+
+        if self.director_fees_expense_account:
+
+            cash_earnings["Director's Fees"] = (
+                self.director_fees_expense_account
+            )
 
         for component_name, expense_account in cash_earnings.items():
             self.set_salary_component_account(
@@ -1003,6 +1031,13 @@ class MauritiusPayrollCompanySetup(Document):
             expected_mappings[
                 regular_component + " - Arrear"
             ] = expected_mappings[regular_component]
+
+        if self.director_fees_expense_account:
+
+            expected_mappings["Director's Fees"] = (
+                self.director_fees_expense_account,
+                self.payroll_payable_account,
+            )
 
         mapping_errors = []
 
