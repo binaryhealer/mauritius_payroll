@@ -28,6 +28,8 @@
   "transport_expense_account",
   "overtime_expense_account",
   "director_fees_expense_account",
+  "paye_configuration_section",
+  "allow_edf_carry_forward",
   "setup_section",
   "notes"
  ],
@@ -197,6 +199,18 @@
    "options": "Account",
    "reqd": 0,
    "description": "Required only when processing director fees. Select an active expense ledger for this company."
+  },
+  {
+   "fieldname": "paye_configuration_section",
+   "fieldtype": "Section Break",
+   "label": "PAYE Configuration"
+  },
+  {
+   "fieldname": "allow_edf_carry_forward",
+   "fieldtype": "Check",
+   "label": "Allow Previous-Year EDF in July and August",
+   "default": "0",
+   "description": "Allow temporary use of the immediately preceding income year's EDF for continuing employees who have not furnished a new EDF."
   }
  ],
  "index_web_pages_for_search": 1,

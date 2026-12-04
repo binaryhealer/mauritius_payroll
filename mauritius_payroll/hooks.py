@@ -731,3 +731,38 @@ for _doctype, _event, _handler in (
 
     if _handler not in _events[_event]:
         _events[_event].insert(0, _handler)
+
+
+# MAURITIUS EDF LIFECYCLE CONTROLS
+
+_edf_events = doc_events.setdefault(
+    "Employee Tax Exemption Declaration",
+    {},
+)
+
+for _event, _function in (
+    ("validate", "validate_edf_identity"),
+    ("before_submit", "validate_edf_submission"),
+    ("before_cancel", "lock_edf_cancellation"),
+    (
+        "before_update_after_submit",
+        "protect_submitted_edf",
+    ),
+    ("on_trash", "protect_historical_edf_deletion"),
+):
+
+    _handler = (
+        "mauritius_payroll.payroll.edf_lifecycle."
+        + _function
+    )
+
+    _existing = _edf_events.get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+
+    _edf_events[_event] = list(_existing)
+
+    if _handler not in _edf_events[_event]:
+
+        _edf_events[_event].append(_handler)

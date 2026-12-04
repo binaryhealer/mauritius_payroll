@@ -36,6 +36,14 @@ def build_paye_snapshot(salary_slip, projection):
     ):
         period_number = 7
 
+    from mauritius_payroll.payroll.edf_carry_forward import (
+        get_edf_source_evidence,
+    )
+
+    edf_evidence = get_edf_source_evidence(
+        salary_slip
+    )
+
     edf_present = projection["edf_present"]
 
     context = None
@@ -128,6 +136,7 @@ def build_paye_snapshot(salary_slip, projection):
         "income_year_period": period_number,
         "paye_periods": periods,
         "edf_present": edf_present,
+        "edf_source_evidence": edf_evidence,
         "employment_context": context,
         "withholding_details": withholding_details,
         "actual_calculation": {
@@ -145,6 +154,9 @@ def build_paye_snapshot(salary_slip, projection):
         },
         "projection": projection,
         "projection_note": (
+            "Temporary EDF carry-forward expires in August. "
+            "Without a new EDF, later months are estimated "
+            "using no-EDF withholding. "
             "Estimated employer withholding assuming unchanged "
             "recurring earnings and current EDF. Future bonuses, "
             "salary changes, termination, future EDF revisions, "
@@ -313,6 +325,18 @@ def get_actual_paye_snapshot_comparison(snapshot):
             })
 
         result["withholding_details"] = details
+
+    if "edf_source_evidence" in snapshot:
+
+        evidence = snapshot["edf_source_evidence"]
+
+        if not isinstance(evidence, dict):
+
+            raise ValueError(
+                "Invalid EDF source evidence."
+            )
+
+        result["edf_source_evidence"] = evidence
 
     return result
 

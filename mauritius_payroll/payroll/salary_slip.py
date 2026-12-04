@@ -2840,9 +2840,19 @@ def has_submitted_mauritius_edf(salary_slip):
     Return True when an EDF is effective for this Salary Slip.
     """
 
-    return get_effective_mauritius_edf(
+    if get_effective_mauritius_edf(
         salary_slip
-    ) is not None
+    ) is not None:
+        return True
+
+    from mauritius_payroll.payroll.edf_carry_forward import (
+        get_edf_carry_forward_source,
+    )
+
+    return (
+        get_edf_carry_forward_source(salary_slip)
+        is not None
+    )
 
 
 def calculate_mauritius_no_edf_paye(
@@ -3017,41 +3027,102 @@ def calculate_mauritius_no_edf_paye(
 
 def get_edf_declaration_history(salary_slip):
     """
-    Return the current submitted Mauritius EDF together with
-    its amendment history, ordered from oldest to newest.
+    Return the submitted EDF and its validated amendment
+    history, ordered from oldest to newest.
     """
 
-    current_name = frappe.db.get_value(
-        "Employee Tax Exemption Declaration",
-        {
-            "employee": salary_slip.employee,
-            "payroll_period": salary_slip.payroll_period.name,
-            "docstatus": 1,
-        },
-        "name",
+    payroll_period = salary_slip.payroll_period
+
+    if not payroll_period:
+        return []
+
+    # HRMS may supply a partial Payroll Period object.
+    # Resolve the authoritative document before validating
+    # its company and income-year identity.
+
+    period_name = (
+        payroll_period
+        if isinstance(payroll_period, str)
+        else payroll_period.name
     )
 
-    if not current_name:
+    payroll_period = frappe.get_doc(
+        "Payroll Period",
+        period_name,
+    )
+
+    if payroll_period.company != salary_slip.company:
+        frappe.throw(
+            "EDF Payroll Period company mismatch."
+        )
+
+    period_start = getdate(payroll_period.start_date)
+    period_end = getdate(payroll_period.end_date)
+
+    doctype = "Employee Tax Exemption Declaration"
+
+    records = frappe.get_all(
+        doctype,
+        filters={
+            "employee": salary_slip.employee,
+            "payroll_period": payroll_period.name,
+            "docstatus": 1,
+        },
+        fields=["name", "company"],
+        limit_page_length=2,
+    )
+
+    if not records:
+
+        if frappe.db.exists(
+            doctype,
+            {
+                "employee": salary_slip.employee,
+                "payroll_period": payroll_period.name,
+                "docstatus": 2,
+            },
+        ):
+
+            frappe.throw(
+                "EDF cancellation or amendment is unresolved. "
+                "Complete the EDF amendment workflow "
+                "before processing payroll."
+            )
+
         return []
+
+    if len(records) != 1:
+        frappe.throw(
+            "Multiple submitted EDF declarations exist "
+            "for the same employee and Payroll Period."
+        )
+
+    if records[0].company != salary_slip.company:
+        frappe.throw("EDF declaration company mismatch.")
 
     history = []
     seen = set()
-    declaration_name = current_name
+
+    declaration_name = records[0].name
 
     while declaration_name:
+
         if declaration_name in seen:
             frappe.throw(
-                "Circular Employee Tax Exemption Declaration "
-                "amendment chain detected."
+                "Circular EDF amendment chain detected."
             )
 
         seen.add(declaration_name)
 
         declaration = frappe.db.get_value(
-            "Employee Tax Exemption Declaration",
+            doctype,
             declaration_name,
             [
                 "name",
+                "employee",
+                "company",
+                "payroll_period",
+                "docstatus",
                 "amended_from",
                 "total_exemption_amount",
                 "custom_mauritius_edf_effective_from",
@@ -3060,9 +3131,69 @@ def get_edf_declaration_history(salary_slip):
         )
 
         if not declaration:
-            break
+            frappe.throw(
+                "Missing EDF amendment predecessor: "
+                + declaration_name
+            )
+
+        if (
+            declaration.employee != salary_slip.employee
+            or declaration.company != salary_slip.company
+            or declaration.payroll_period
+            != payroll_period.name
+        ):
+            frappe.throw(
+                "EDF amendment identity mismatch: "
+                + declaration.name
+            )
+
+        expected_status = 1 if not history else 2
+
+        if declaration.docstatus != expected_status:
+            frappe.throw(
+                "Invalid EDF amendment document status: "
+                + declaration.name
+            )
+
+        if not declaration.custom_mauritius_edf_effective_from:
+            frappe.throw(
+                "Missing EDF effective date: "
+                + declaration.name
+            )
+
+        effective_date = getdate(
+            declaration.custom_mauritius_edf_effective_from
+        )
+
+        if (
+            not period_start <= effective_date <= period_end
+            or effective_date.day != 1
+        ):
+            frappe.throw(
+                "Invalid EDF effective date: "
+                + declaration.name
+            )
+
+        if flt(declaration.total_exemption_amount) < 0:
+            frappe.throw(
+                "EDF annual relief cannot be negative."
+            )
+
+        if history:
+
+            successor_date = getdate(
+                history[-1]
+                .custom_mauritius_edf_effective_from
+            )
+
+            if effective_date >= successor_date:
+                frappe.throw(
+                    "EDF amendment dates must be "
+                    "strictly chronological."
+                )
 
         history.append(declaration)
+
         declaration_name = declaration.amended_from
 
     history.reverse()
@@ -3120,6 +3251,33 @@ def get_cumulative_edf_relief(
     )
 
     history = get_edf_declaration_history(salary_slip)
+
+    if not history:
+
+        from mauritius_payroll.payroll.edf_carry_forward import (
+            get_edf_carry_forward_source,
+        )
+
+        carry_forward = (
+            get_edf_carry_forward_source(salary_slip)
+        )
+
+        if carry_forward is not None:
+
+            if period_number not in (1, 2):
+
+                frappe.throw(
+                    "Temporary EDF relief cannot be "
+                    "extended beyond July and August."
+                )
+
+            cumulative_relief += (
+                flt(carry_forward["annual_relief"])
+                * flt(elapsed_periods)
+                / flt(initial_divisor)
+            )
+
+            return max(0.0, cumulative_relief)
 
     payroll_period = salary_slip.payroll_period
 
@@ -3233,6 +3391,22 @@ def get_annual_edf_relief(salary_slip):
         if declaration is not None
         else 0.0
     )
+
+    if declaration is None:
+
+        from mauritius_payroll.payroll.edf_carry_forward import (
+            get_edf_carry_forward_source,
+        )
+
+        carry_forward = (
+            get_edf_carry_forward_source(salary_slip)
+        )
+
+        if carry_forward is not None:
+
+            annual_relief = flt(
+                carry_forward["annual_relief"]
+            )
 
     annual_relief += flt(
         salary_slip.tax_slab.standard_tax_exemption_amount

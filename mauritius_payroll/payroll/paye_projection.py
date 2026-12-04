@@ -121,7 +121,143 @@ def calculate_mauritius_paye_projection(salary_slip):
     projected_tax_periods = None
     future_monthly_breakdown = []
 
-    if edf_present:
+    from mauritius_payroll.payroll.edf_carry_forward import (
+        get_edf_source_evidence,
+    )
+
+    edf_evidence = get_edf_source_evidence(
+        salary_slip
+    )
+
+    temporary_edf = bool(
+        edf_evidence.get("temporary")
+    )
+
+    if temporary_edf:
+
+        from frappe.utils import add_months, get_last_day
+
+        future_paye_total = 0.0
+
+        projected_chargeable = None
+
+        projected_relief = None
+
+        projected_tax_periods = None
+
+        for month_offset in range(
+            1, remaining_months + 1
+        ):
+
+            future_date = get_last_day(
+                add_months(start_date, month_offset)
+            )
+
+            future_rules = (
+                mss.get_mauritius_statutory_rule_set(
+                    future_date
+                )
+            )
+
+            if future_date.month == 8:
+
+                context = get_paye_employment_context(
+                    salary_slip,
+                    current_period,
+                    periods,
+                )
+
+                august_context = dict(context)
+
+                period_advance = 2 - current_period
+
+                august_context["income_year_period"] = 2
+
+                august_context["edf_elapsed_periods"] += (
+                    period_advance
+                )
+
+                august_context["tax_band_period"] += (
+                    period_advance
+                )
+
+                relief = mss.get_cumulative_edf_relief(
+                    salary_slip,
+                    2,
+                    employment_context=august_context,
+                )
+
+                cumulative_income = (
+                    previous_taxable
+                    + current_taxable
+                    + recurring_taxable
+                )
+
+                chargeable = max(
+                    0,
+                    cumulative_income - relief,
+                )
+
+                cumulative_tax = math.floor(
+                    max(
+                        0,
+                        mss.calculate_mauritius_cumulative_tax(
+                            chargeable,
+                            salary_slip.tax_slab,
+                            august_context["tax_band_period"],
+                            periods,
+                        ),
+                    )
+                )
+
+                future_paye = max(
+                    0,
+                    cumulative_tax
+                    - math.floor(
+                        previous_paye + current_paye
+                    ),
+                )
+
+                details = {
+                    "calculation_date": str(future_date),
+                    "calculation_method":
+                        "Temporary EDF Carry-Forward",
+                    "current_taxable": recurring_taxable,
+                    "cumulative_edf_relief": relief,
+                    "current_paye": future_paye,
+                    "edf_source_evidence": edf_evidence,
+                    "estimated": True,
+                }
+
+            else:
+
+                details = (
+                    mss.calculate_mauritius_no_edf_paye(
+                        salary_slip,
+                        recurring_taxable,
+                        future_rules,
+                        calculation_date=future_date,
+                        return_details=True,
+                    )
+                )
+
+                details["estimated"] = True
+
+                details["calculation_method"] = (
+                    "No EDF Flat Withholding"
+                )
+
+            future_monthly_breakdown.append(details)
+
+            future_paye_total += details["current_paye"]
+
+        projected_tax = (
+            previous_paye
+            + current_paye
+            + future_paye_total
+        )
+
+    elif edf_present:
 
         context = get_paye_employment_context(
             salary_slip,
@@ -238,6 +374,8 @@ def calculate_mauritius_paye_projection(salary_slip):
             projected_tax - deducted_to_date,
         ),
         "edf_present": edf_present,
+        "edf_source_evidence": edf_evidence,
+        "temporary_edf": temporary_edf,
         "estimated": True,
         "future_monthly_breakdown": future_monthly_breakdown,
     }
