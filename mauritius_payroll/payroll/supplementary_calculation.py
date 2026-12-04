@@ -187,9 +187,65 @@ def preview_supplementary_calculation(doc):
 
     reasons.extend(calculation["review_reasons"])
 
+    from mauritius_payroll.payroll.supplementary_contributions import (
+        preview_supplementary_contributions,
+    )
+
+    from mauritius_payroll.payroll.paye_payment_history import (
+        as_amount,
+    )
+
+    contribution_preview = preview_supplementary_contributions(
+        slip.name,
+        classification,
+    )
+
+    result["contribution_preview"] = contribution_preview
+    result["estimated_net_payable"] = None
+    result["estimated_employer_cost"] = None
+
+    reasons.extend(
+        contribution_preview["review_reasons"]
+    )
+
+    if contribution_preview["estimated_contributions_available"]:
+
+        gross = as_amount(doc.gross_amount)
+
+        paye = as_amount(
+            result["estimated_paye"]
+        )
+
+        employee_contributions = as_amount(
+            contribution_preview[
+                "estimated_employee_contributions"
+            ]
+        )
+
+        employer_contributions = as_amount(
+            contribution_preview[
+                "estimated_employer_contributions"
+            ]
+        )
+
+        net = gross - paye - employee_contributions
+
+        if net < 0:
+
+            reasons.append(
+                "Estimated deductions exceed gross remuneration."
+            )
+
+        else:
+
+            result["estimated_net_payable"] = net
+
+        result["estimated_employer_cost"] = (
+            gross + employer_contributions
+        )
+
     reasons.append(
-        "Statutory contributions and final net payment "
-        "have not yet been calculated."
+        "All financial estimates remain subject to manual review."
     )
 
     result["review_reasons"] = sorted(set(reasons))

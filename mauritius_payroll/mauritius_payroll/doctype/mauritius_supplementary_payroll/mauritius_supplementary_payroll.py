@@ -119,6 +119,10 @@ class MauritiusSupplementaryPayroll(Document):
 
         self.estimated_taxable_amount = 0
         self.estimated_paye = 0
+        self.estimated_employee_contributions = 0
+        self.estimated_employer_contributions = 0
+        self.estimated_net_payable = 0
+        self.estimated_employer_cost = 0
         self.financial_preview_status = "Not Calculated"
 
         if frappe.local.site != "payroll-final-test.local":
@@ -129,6 +133,34 @@ class MauritiusSupplementaryPayroll(Document):
         )
 
         result = preview_supplementary_calculation(self)
+
+        contribution = result.get(
+            "contribution_preview"
+        ) or {}
+
+        if contribution.get(
+            "estimated_contributions_available"
+        ):
+
+            self.estimated_employee_contributions = flt(
+                contribution[
+                    "estimated_employee_contributions"
+                ]
+            )
+
+            self.estimated_employer_contributions = flt(
+                contribution[
+                    "estimated_employer_contributions"
+                ]
+            )
+
+            self.estimated_net_payable = flt(
+                result.get("estimated_net_payable") or 0
+            )
+
+            self.estimated_employer_cost = flt(
+                result.get("estimated_employer_cost") or 0
+            )
 
         self.estimated_taxable_amount = flt(
             result.get("estimated_taxable_amount") or 0
