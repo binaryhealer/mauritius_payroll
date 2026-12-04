@@ -118,6 +118,10 @@ def build_paye_snapshot(salary_slip, projection):
                     salary_slip.tax_slab,
                     context["tax_band_period"],
                     periods,
+                    calculation_date=(
+                        salary_slip.posting_date
+                        or salary_slip.end_date
+                    ),
                 ),
             )
         )

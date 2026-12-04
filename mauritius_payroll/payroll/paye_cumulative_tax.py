@@ -143,3 +143,101 @@ def calculate_schedule_withholding_2026(
     return withholding.to_integral_value(
         rounding=ROUND_FLOOR
     )
+
+
+# Historical Fourteenth Schedule:
+# GN 95 of 2025, effective 4 October 2025.
+#
+# Revised Fourteenth Schedule:
+# GN 157 of 2026, effective 9 September 2026.
+#
+# Source: Income Tax Regulations 1996,
+# consolidated November 2026, pages 56 and 102-103.
+
+PREVIOUS_SCHEDULE_EFFECTIVE_FROM = "2025-10-04"
+
+
+def get_effective_schedule_bands(
+    period_number,
+    calculation_date,
+):
+
+    from datetime import date, datetime
+
+    if isinstance(calculation_date, datetime):
+        calculation_date = calculation_date.date()
+
+    if isinstance(calculation_date, str):
+        calculation_date = date.fromisoformat(
+            calculation_date
+        )
+
+    if not isinstance(calculation_date, date):
+        raise ValueError(
+            "A valid PAYE calculation date is required."
+        )
+
+    revised_from = date.fromisoformat(
+        SCHEDULE_EFFECTIVE_FROM
+    )
+
+    previous_from = date.fromisoformat(
+        PREVIOUS_SCHEDULE_EFFECTIVE_FROM
+    )
+
+    bands = get_cumulative_tax_bands_2026(
+        period_number
+    )
+
+    if calculation_date >= revised_from:
+
+        return bands
+
+    if calculation_date >= previous_from:
+
+        return (
+            bands[0],
+            bands[1],
+            (None, Decimal("0.20")),
+        )
+
+    raise ValueError(
+        "Earlier PAYE schedules require "
+        "separate historical configuration."
+    )
+
+
+def calculate_effective_schedule_tax(
+    chargeable_income,
+    period_number,
+    calculation_date,
+):
+
+    bands = get_effective_schedule_bands(
+        period_number,
+        calculation_date,
+    )
+
+    remaining = max(
+        Decimal(0),
+        as_decimal(chargeable_income),
+    )
+
+    tax = Decimal(0)
+
+    for width, rate in bands:
+
+        if remaining <= 0:
+            break
+
+        taxable = (
+            remaining
+            if width is None
+            else min(remaining, width)
+        )
+
+        tax += taxable * rate
+
+        remaining -= taxable
+
+    return tax

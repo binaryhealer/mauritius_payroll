@@ -273,6 +273,10 @@ def apply_regional_deductions(salary_slip):
             tax_slab=tax_slab,
             period_number=employment_context["tax_band_period"],
             paye_periods=paye_periods,
+            calculation_date=(
+                salary_slip.posting_date
+                or salary_slip.end_date
+            ),
         )
 
         # Mauritius PAYE is rounded DOWN to the nearest rupee.
@@ -3617,11 +3621,49 @@ def calculate_mauritius_cumulative_tax(
     tax_slab,
     period_number,
     paye_periods,
+    calculation_date=None,
 ):
     """
     Calculate cumulative Mauritius PAYE using the annual ERPNext
     Income Tax Slab prorated over the configured PAYE periods.
     """
+
+    # Use the exact effective-dated statutory schedule
+    # during controlled development testing.
+    #
+    # Older schedules and existing callers without an
+    # explicit calculation date retain the legacy engine.
+
+    if (
+        calculation_date
+        and frappe.local.site == "payroll-final-test.local"
+    ):
+
+        from mauritius_payroll.payroll.paye_cumulative_tax import (
+            PREVIOUS_SCHEDULE_EFFECTIVE_FROM,
+            calculate_effective_schedule_tax,
+        )
+
+        effective_date = getdate(calculation_date)
+
+        if (
+            getdate(PREVIOUS_SCHEDULE_EFFECTIVE_FROM)
+            <= effective_date
+            <= getdate("2027-06-30")
+        ):
+
+            if paye_periods != 13:
+                frappe.throw(
+                    "Mauritius statutory PAYE requires "
+                    "13 calculation periods."
+                )
+
+            return calculate_effective_schedule_tax(
+                taxable_emoluments,
+                period_number,
+                effective_date,
+            )
+
 
     remaining_income = flt(taxable_emoluments)
     tax_amount = 0.0

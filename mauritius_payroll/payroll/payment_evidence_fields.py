@@ -23,7 +23,7 @@ PAYMENT_EVIDENCE_FIELDS = [
         "fieldname": "custom_mauritius_payment_evidence_type",
         "label": "Payment Evidence Type",
         "fieldtype": "Select",
-        "options": "\\nAccounting Settlement\\nExternal Bank Payment\\nCash Payment",
+        "options": "\nAccounting Settlement\nExternal Bank Payment\nCash Payment",
         "insert_after": "custom_mauritius_actual_payment_date",
         "read_only": 1,
         "no_copy": 1,
