@@ -447,19 +447,8 @@ def get_previous_eoy_csg_payments(
 
         paid = Decimal("0")
 
-        for earning in slip.get("earnings", []):
-
-            treatment = frappe.get_cached_value(
-                "Salary Component",
-                earning.salary_component,
-                "custom_mauritius_csg_treatment",
-            )
-
-            if treatment == "Prescribed EOY Bonus":
-
-                paid += Decimal(
-                    str(earning.amount or 0)
-                )
+        from mauritius_payroll.payroll.eoy_classification import get_historical_prescribed_bonus_amount
+        paid = Decimal(str(get_historical_prescribed_bonus_amount(slip)))
 
         if paid < 0:
             frappe.throw(
@@ -958,19 +947,8 @@ def get_previous_eoy_csg_base(salary_slip):
 
         paid = Decimal("0")
 
-        for earning in slip.get("earnings", []):
-
-            treatment = frappe.get_cached_value(
-                "Salary Component",
-                earning.salary_component,
-                "custom_mauritius_csg_treatment",
-            )
-
-            if treatment == "Prescribed EOY Bonus":
-
-                paid += Decimal(
-                    str(earning.amount or 0)
-                )
+        from mauritius_payroll.payroll.eoy_classification import get_historical_prescribed_bonus_amount
+        paid = Decimal(str(get_historical_prescribed_bonus_amount(slip)))
 
         if paid < 0:
             frappe.throw(

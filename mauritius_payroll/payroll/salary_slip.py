@@ -509,25 +509,19 @@ def get_previous_prescribed_eoy_bonus(salary_slip):
     if not previous_slips:
         return opening_bonus
 
-    rows = frappe.get_all(
-        "Salary Detail",
-        filters={
-            "parent": ["in", previous_slips],
-            "parenttype": "Salary Slip",
-            "parentfield": "earnings",
-        },
-        fields=["salary_component", "amount"],
-    )
+    from mauritius_payroll.payroll.eoy_classification import get_historical_prescribed_bonus_amount
 
     total = opening_bonus
-    for row in rows:
-        treatment = frappe.get_cached_value(
-            "Salary Component",
-            row.salary_component,
-            "custom_mauritius_csg_treatment",
+
+    for previous in previous_slips:
+        slip = frappe.get_doc(
+            "Salary Slip",
+            previous,
         )
-        if treatment == "Prescribed EOY Bonus":
-            total += flt(row.amount)
+
+        total += flt(
+            get_historical_prescribed_bonus_amount(slip)
+        )
 
     return total
 
@@ -2850,29 +2844,17 @@ def get_previous_paye_prescribed_bonus(salary_slip):
 
     if previous_slips:
 
-        rows = frappe.get_all(
-            "Salary Detail",
-            filters={
-                "parent": [
-                    "in",
-                    [row.name for row in previous_slips],
-                ],
-                "parenttype": "Salary Slip",
-                "parentfield": "earnings",
-            },
-            fields=["salary_component", "amount"],
-        )
+        from mauritius_payroll.payroll.eoy_classification import get_historical_prescribed_bonus_amount
 
-        for row in rows:
-
-            treatment = frappe.get_cached_value(
-                "Salary Component",
-                row.salary_component,
-                "custom_mauritius_csg_treatment",
+        for previous in previous_slips:
+            slip = frappe.get_doc(
+                "Salary Slip",
+                previous.name,
             )
 
-            if treatment == "Prescribed EOY Bonus":
-                total += flt(row.amount)
+            total += flt(
+                get_historical_prescribed_bonus_amount(slip)
+            )
 
     return total
 
