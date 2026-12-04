@@ -197,11 +197,7 @@ def calculate_mauritius_paye_projection(salary_slip):
                             salary_slip.tax_slab,
                             august_context["tax_band_period"],
                             periods,
-                            calculation_date=(
-                                frappe.utils.getdate(
-                                    salary_slip.payroll_period.start_date
-                                ).replace(month=8, day=31)
-                            ),
+                            calculation_date=future_date,
                         ),
                     )
                 )

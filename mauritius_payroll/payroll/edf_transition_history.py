@@ -429,18 +429,26 @@ def resolve_edf_transition(
             )
         )
 
-    if effective.month != 8:
+    expected_temporary_periods = {
+        8: 1,
+        9: 2,
+    }.get(effective.month)
+
+    if expected_temporary_periods is None:
 
         frappe.throw(
-            "EDF transition after August requires "
-            "statutory review before payroll processing."
+            "EDF transition outside August or September "
+            "requires manual statutory review."
         )
 
-    if history["temporary_periods"] != 1:
+    if (
+        history["temporary_periods"]
+        != expected_temporary_periods
+    ):
 
         frappe.throw(
-            "Unexpected temporary EDF history "
-            "for an August declaration."
+            "Temporary EDF history does not match "
+            "the new declaration effective month."
         )
 
     try:
