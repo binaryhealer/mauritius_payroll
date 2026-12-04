@@ -1277,6 +1277,7 @@ def calculate_mauritius_loan_fringe_benefits(
 
     calculated_rows = []
     total = 0.0
+    seen_loan_references = set()
 
     for row in rows:
         loan_reference = (
@@ -1288,6 +1289,16 @@ def calculate_mauritius_loan_fringe_benefits(
                 "Loan Reference is required for a "
                 "Mauritius Loan Fringe Benefit."
             )
+
+        loan_reference_key = loan_reference.casefold()
+
+        if loan_reference_key in seen_loan_references:
+            frappe.throw(
+                f"Duplicate Loan Reference: {loan_reference}. "
+                "Each loan may only appear once per Salary Slip."
+            )
+
+        seen_loan_references.add(loan_reference_key)
 
         balance = flt(
             row.interest_calculation_balance
@@ -1425,6 +1436,17 @@ def apply_mauritius_fringe_benefits(salary_slip):
     calculated_rows = []
     fixed_taxable_total = 0.0
 
+    loan_result = calculate_mauritius_loan_fringe_benefits(
+        salary_slip,
+        rules,
+        precision,
+    )
+
+    loan_taxable_total = flt(
+        loan_result["total"],
+        precision,
+    )
+
     if (
         assignment
         and assignment.get(
@@ -1466,6 +1488,7 @@ def apply_mauritius_fringe_benefits(salary_slip):
                 salary_slip
             )
             + non_housing_total
+            + loan_taxable_total
         )
 
         for row in assignment.get(
@@ -1523,17 +1546,6 @@ def apply_mauritius_fringe_benefits(salary_slip):
 
     fixed_taxable_total = flt(
         fixed_taxable_total,
-        precision,
-    )
-
-    loan_result = calculate_mauritius_loan_fringe_benefits(
-        salary_slip,
-        rules,
-        precision,
-    )
-
-    loan_taxable_total = flt(
-        loan_result["total"],
         precision,
     )
 
