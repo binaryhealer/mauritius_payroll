@@ -835,6 +835,7 @@ _supplementary_integration_hooks = {
     "Salary Slip": {
         "before_submit": [
             "mauritius_payroll.payroll.supplementary_integration.protect_regular_payroll_sources",
+            "mauritius_payroll.payroll.supplementary_recognition.protect_unreconciled_supplementary_history",
         ],
         "before_update_after_submit": [
             "mauritius_payroll.payroll.supplementary_integration.protect_regular_payroll_sources",
