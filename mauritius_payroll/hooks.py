@@ -409,6 +409,7 @@ fixtures = [
                     "Salary Component-custom_mauritius_prgf_base",
                     "Salary Component-custom_mauritius_eoy_bonus_qualifying_earning",
                     "Salary Component-custom_mauritius_transport_treatment",
+                    "Salary Component-custom_mauritius_classification_reviewed",
                     "Salary Slip-custom_mauritius_overtime_request_names",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
                     "Salary Structure Assignment-custom_mauritius_private_car_registration",
@@ -870,3 +871,43 @@ for _doctype, _events in _supplementary_integration_hooks.items():
                 _existing.append(_handler)
 
         doc_events[_doctype][_event] = _existing
+
+
+# Mauritius Salary Component classification validation
+doc_events.setdefault("Salary Component", {})
+
+doc_events["Salary Component"]["validate"] = (
+    "mauritius_payroll.payroll.salary_component."
+    "validate_mauritius_salary_component"
+)
+
+
+# Mauritius statutory classification review safeguard
+
+_classification_review_handler = (
+    "mauritius_payroll.payroll.salary_component."
+    "validate_salary_slip_classification_review"
+)
+
+for _classification_event in ("validate", "before_submit"):
+    _classification_handlers = doc_events.setdefault(
+        "Salary Slip", {}
+    ).get(_classification_event, [])
+
+    if isinstance(_classification_handlers, str):
+        _classification_handlers = [
+            _classification_handlers
+        ]
+    else:
+        _classification_handlers = list(
+            _classification_handlers
+        )
+
+    if _classification_review_handler not in _classification_handlers:
+        _classification_handlers.append(
+            _classification_review_handler
+        )
+
+    doc_events["Salary Slip"][_classification_event] = (
+        _classification_handlers
+    )

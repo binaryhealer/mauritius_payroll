@@ -108,28 +108,14 @@ def get_eoy_csg_qualifying_basic_earnings(
 
     def get_slip_basic(doc):
 
-        amount = 0.0
+        from mauritius_payroll.payroll.eoy_classification import (
+            get_eoy_classified_earnings,
+        )
 
-        for row in doc.get("earnings", []):
-
-            component = frappe.get_cached_doc(
-                "Salary Component",
-                row.salary_component,
-            )
-
-            if (
-                component.get(
-                    "custom_mauritius_csg_treatment"
-                ) == "Regular Remuneration"
-
-                and component.get(
-                    "custom_mauritius_eoy_bonus_qualifying_earning"
-                )
-            ):
-
-                amount += flt(row.amount)
-
-        return amount
+        return get_eoy_classified_earnings(
+            doc,
+            basic_only=True,
+        )
 
     submitted_slips = frappe.db.get_values(
         "Salary Slip",

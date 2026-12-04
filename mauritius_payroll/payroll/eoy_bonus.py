@@ -40,10 +40,10 @@ def get_mauritius_eoy_qualifying_earnings(employee, year, for_update=False):
     total = flt(opening.qualifying_earnings)
     for salary_slip_name in salary_slips:
         salary_slip = frappe.get_doc('Salary Slip', salary_slip_name, for_update=for_update)
-        for row in salary_slip.get('earnings', []):
-            qualifies = frappe.get_cached_value('Salary Component', row.salary_component, EOY_QUALIFYING_FIELD)
-            if qualifies:
-                total += flt(row.amount)
+        from mauritius_payroll.payroll.eoy_classification import (
+            get_eoy_classified_earnings,
+        )
+        total += get_eoy_classified_earnings(salary_slip)
     return total
 
 
@@ -85,10 +85,10 @@ def get_mauritius_eoy_year_end_draft_qualifying_earnings(employee, year, for_upd
         return 0.0
     salary_slip = frappe.get_doc('Salary Slip', draft_salary_slip, for_update=for_update)
     total = 0.0
-    for row in salary_slip.get('earnings', []):
-        qualifies = frappe.get_cached_value('Salary Component', row.salary_component, EOY_QUALIFYING_FIELD)
-        if qualifies:
-            total += flt(row.amount)
+    from mauritius_payroll.payroll.eoy_classification import (
+        get_eoy_classified_earnings,
+    )
+    total += get_eoy_classified_earnings(salary_slip)
     return total
 
 
