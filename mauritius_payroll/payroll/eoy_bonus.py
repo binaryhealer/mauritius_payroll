@@ -31,12 +31,122 @@ def is_employee_employed_at_year_end(employee, year, for_update=False):
     return True
 
 
+
+def validate_eoy_submitted_payroll_coverage(
+    employee,
+    year,
+    salary_slip_names,
+    opening,
+    for_update=False,
+):
+    """
+    Prevent duplicate or ambiguous historical payroll
+    from contributing to EOY entitlement and payments.
+    """
+
+    from frappe.utils import get_last_day
+
+    year = int(year)
+
+    year_start = getdate(f"{year}-01-01")
+    year_end = getdate(f"{year}-12-31")
+
+    company = frappe.db.get_value(
+        "Employee",
+        employee,
+        "company",
+        for_update=for_update,
+    )
+
+    historical_months = set(
+        opening.historical_months or []
+    )
+
+    periods = []
+
+    for name in salary_slip_names:
+
+        slip = frappe.get_doc(
+            "Salary Slip",
+            name,
+            for_update=for_update,
+        )
+
+        if (
+            slip.employee != employee
+            or slip.company != company
+            or slip.docstatus != 1
+        ):
+            frappe.throw(
+                "Salary Slip identity or employer mismatch "
+                "during EOY processing: {0}. "
+                "Manual review is required.".format(name)
+            )
+
+        start = getdate(slip.start_date)
+        end = getdate(slip.end_date)
+
+        if (
+            start > end
+            or start < year_start
+            or end > year_end
+        ):
+            frappe.throw(
+                "Salary Slip crosses an EOY calendar-year "
+                "boundary or has invalid dates: {0}. "
+                "Manual review is required.".format(name)
+            )
+
+        for month in historical_months:
+
+            month_start = getdate(month + "-01")
+            month_end = getdate(
+                get_last_day(month_start)
+            )
+
+            if (
+                start <= month_end
+                and end >= month_start
+            ):
+                frappe.throw(
+                    "EOY payroll overlaps with imported "
+                    "payroll history for {0}: {1}."
+                    .format(month, name)
+                )
+
+        for previous_start, previous_end, previous_name in periods:
+
+            if (
+                start <= previous_end
+                and end >= previous_start
+            ):
+                frappe.throw(
+                    "Overlapping submitted Salary Slips "
+                    "during EOY processing: {0} and {1}. "
+                    "Manual review is required."
+                    .format(previous_name, name)
+                )
+
+        periods.append(
+            (start, end, name)
+        )
+
+
+
 def get_mauritius_eoy_qualifying_earnings(employee, year, for_update=False):
     year = int(year)
     start_date = f'{year}-01-01'
     end_date = f'{year}-12-31'
     salary_slips = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', end_date], ['Salary Slip', 'end_date', '>=', start_date]], pluck=True, fieldname='name', for_update=for_update)
     opening = get_eoy_payroll_opening(employee, year, for_update=for_update)
+
+    validate_eoy_submitted_payroll_coverage(
+        employee,
+        year,
+        salary_slips,
+        opening,
+        for_update=for_update,
+    )
     total = flt(opening.qualifying_earnings)
     for salary_slip_name in salary_slips:
         salary_slip = frappe.get_doc('Salary Slip', salary_slip_name, for_update=for_update)
@@ -169,6 +279,14 @@ def get_mauritius_eoy_bonus_already_paid(employee, year, for_update=False):
     end_date = f'{year}-12-31'
     salary_slips = frappe.db.get_values('Salary Slip', filters=[['Salary Slip', 'employee', '=', employee], ['Salary Slip', 'docstatus', '=', 1], ['Salary Slip', 'start_date', '<=', end_date], ['Salary Slip', 'end_date', '>=', start_date]], pluck=True, fieldname='name', for_update=for_update)
     opening = get_eoy_payroll_opening(employee, year, for_update=for_update)
+
+    validate_eoy_submitted_payroll_coverage(
+        employee,
+        year,
+        salary_slips,
+        opening,
+        for_update=for_update,
+    )
     total = flt(opening.bonus_already_paid)
     for salary_slip_name in salary_slips:
         salary_slip = frappe.get_doc('Salary Slip', salary_slip_name, for_update=for_update)

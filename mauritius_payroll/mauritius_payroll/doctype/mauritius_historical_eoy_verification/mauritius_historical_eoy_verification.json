@@ -1,0 +1,207 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical EOY Verification",
+ "module": "Mauritius Payroll",
+ "autoname": "MHEV-.YYYY.-.#####",
+ "naming_rule": "Expression",
+ "engine": "InnoDB",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "allow_rename": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "field_order": [
+  "payroll_section",
+  "salary_slip",
+  "employee",
+  "company",
+  "payroll_column",
+  "payroll_month",
+  "currency",
+  "original_earnings_reference",
+  "eoy_section",
+  "eoy_qualifying_earnings",
+  "eoy_csg_qualifying_basic",
+  "supporting_document",
+  "verification_notes",
+  "history_confirmed",
+  "approval_section",
+  "verified_by",
+  "verified_on",
+  "eoy_history_snapshot",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "payroll_section",
+   "label": "Payroll Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "salary_slip",
+   "label": "Salary Slip",
+   "fieldtype": "Link",
+   "options": "Salary Slip",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payroll_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "original_earnings_reference",
+   "fieldtype": "HTML",
+   "label": "Original Salary Slip Earnings"
+  },
+  {
+   "fieldname": "eoy_section",
+   "label": "Historical EOY Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "eoy_qualifying_earnings",
+   "label": "EOY Qualifying Earnings",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "reqd": 1,
+   "precision": "2",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "eoy_csg_qualifying_basic",
+   "label": "EOY CSG Qualifying Basic",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "reqd": 1,
+   "precision": "2",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Supporting Documentation",
+   "fieldtype": "Attach",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "history_confirmed",
+   "label": "Historical EOY Information Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "approval_section",
+   "label": "Approval Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "eoy_history_snapshot",
+   "label": "Historical EOY Snapshot",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Mauritius Historical EOY Verification",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "print": 1,
+   "report": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "submit": 0,
+   "cancel": 0,
+   "amend": 0,
+   "print": 1,
+   "report": 1
+  }
+ ],
+ "actions": [],
+ "links": [],
+ "states": []
+}

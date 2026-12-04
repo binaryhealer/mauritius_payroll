@@ -331,6 +331,7 @@ def validate_supporting_evidence(doc):
 
     allowed_doctypes = (
         "Mauritius Historical Payroll Verification",
+        "Mauritius Historical EOY Verification",
         "Mauritius Historical Arrear Verification",
         "Mauritius PAYE Authorisation",
     )

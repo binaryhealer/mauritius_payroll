@@ -32,14 +32,37 @@ def get_eoy_classified_earnings(
             salary_slip
         )
 
-        if not snapshot:
-            frappe.throw(
-                _(
-                    "Historical statutory snapshot is missing "
-                    "for Salary Slip {0}. Historical EOY "
-                    "classification requires manual review."
-                ).format(salary_slip.name)
+        if snapshot is None:
+
+            from mauritius_payroll.payroll.historical_eoy_verification import (
+                get_submitted_historical_eoy_verification,
             )
+
+            verification = (
+                get_submitted_historical_eoy_verification(
+                    salary_slip
+                )
+            )
+
+            if verification is None:
+
+                frappe.throw(
+                    _(
+                        "Historical statutory snapshot is missing "
+                        "for Salary Slip {0}. Historical EOY "
+                        "classification requires manual review. "
+                        "Create and submit a Mauritius Historical "
+                        "EOY Verification."
+                    ).format(salary_slip.name)
+                )
+
+            fieldname = (
+                "eoy_csg_qualifying_basic"
+                if basic_only
+                else "eoy_qualifying_earnings"
+            )
+
+            return flt(verification[fieldname])
 
         rows = snapshot.get("earnings")
 
