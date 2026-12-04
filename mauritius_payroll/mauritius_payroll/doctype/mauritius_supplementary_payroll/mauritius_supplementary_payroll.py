@@ -271,10 +271,8 @@ class MauritiusSupplementaryPayroll(Document):
 
     def before_submit(self):
 
-        frappe.throw(
-            "Supplementary Payroll is currently "
-            "restricted to draft development. "
-            "Calculation, duplicate prevention and "
-            "accounting integration must be completed "
-            "before submission."
+        from mauritius_payroll.payroll.supplementary_activation import (
+            require_supplementary_activation,
         )
+
+        require_supplementary_activation()
