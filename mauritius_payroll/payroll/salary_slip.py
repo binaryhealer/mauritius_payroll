@@ -134,19 +134,9 @@ def apply_regional_deductions(salary_slip):
     # Calculate and snapshot taxable Mauritius fringe benefits.
     apply_mauritius_fringe_benefits(salary_slip)
 
-    period_number = get_mauritius_period_number(start_date)
-
-    # December regular salary is PAYE period 6.
-    # It becomes period 7 only when the prescribed EOY bonus
-    # is actually present on the Salary Slip.
-    if (
-        start_date.month == 12
-        and get_mauritius_csg_base(
-            salary_slip,
-            "Prescribed EOY Bonus",
-        ) > 0
-    ):
-        period_number = 7
+    period_number = get_mauritius_document_paye_period(
+        salary_slip
+    )
 
     if not period_number:
         return
@@ -2732,6 +2722,163 @@ def get_mauritius_fsc_threshold(value, prescribed_eoy_bonus=False):
         value,
         period_number,
     )
+
+
+def get_previous_paye_prescribed_bonus(salary_slip):
+    """
+    Retrieve prescribed EOY bonus within the PAYE income year.
+
+    PAYE: July to June.
+    CSG bonus history retains its separate calendar-year logic.
+    """
+
+    from mauritius_payroll.payroll.paye_payment_history import (
+        get_income_year_bounds,
+    )
+
+    from mauritius_payroll.payroll.payroll_opening import (
+        get_payroll_opening_rows,
+    )
+
+    start_date = getdate(salary_slip.start_date)
+
+    year_start, year_end = get_income_year_bounds(
+        start_date
+    )
+
+    if start_date == year_start:
+        return 0.0
+
+    previous_slips = frappe.get_all(
+        "Salary Slip",
+        filters={
+            "employee": salary_slip.employee,
+            "company": salary_slip.company,
+            "docstatus": 1,
+            "start_date": [
+                "between",
+                [year_start, add_days(start_date, -1)],
+            ],
+        },
+        fields=["name", "start_date"],
+    )
+
+    live_months = {
+        getdate(row.start_date).replace(day=1)
+        for row in previous_slips
+    }
+
+    total = 0.0
+    opening_months = set()
+
+    opening_rows = get_payroll_opening_rows(
+        salary_slip.employee,
+        salary_slip.company,
+    )
+
+    for row in opening_rows:
+
+        month = getdate(row.get("payroll_month")).replace(day=1)
+
+        if not year_start <= month < start_date:
+            continue
+
+        if month in opening_months:
+            frappe.throw(
+                "Duplicate Payroll Opening month in PAYE history."
+            )
+
+        if month in live_months:
+            frappe.throw(
+                "Payroll Opening overlaps submitted payroll "
+                "in PAYE bonus history."
+            )
+
+        opening_months.add(month)
+
+        total += flt(
+            row.get("prescribed_eoy_bonus_paid")
+        )
+
+    if previous_slips:
+
+        rows = frappe.get_all(
+            "Salary Detail",
+            filters={
+                "parent": [
+                    "in",
+                    [row.name for row in previous_slips],
+                ],
+                "parenttype": "Salary Slip",
+                "parentfield": "earnings",
+            },
+            fields=["salary_component", "amount"],
+        )
+
+        for row in rows:
+
+            treatment = frappe.get_cached_value(
+                "Salary Component",
+                row.salary_component,
+                "custom_mauritius_csg_treatment",
+            )
+
+            if treatment == "Prescribed EOY Bonus":
+                total += flt(row.amount)
+
+    return total
+
+
+def get_mauritius_document_paye_period(salary_slip):
+    """
+    Resolve the regular PAYE period using the prescribed
+    bonus included in this slip and recorded prior payroll.
+
+    Development site only pending final statutory validation.
+    """
+
+    if (
+        frappe.local.site != "payroll-final-test.local"
+        or not frappe.conf.get(
+            "mauritius_dynamic_paye_period_enabled", 0
+        )
+    ):
+
+        period_number = get_mauritius_period_number(
+            salary_slip.start_date
+        )
+
+        if (
+            getdate(salary_slip.start_date).month == 12
+            and get_mauritius_csg_base(
+                salary_slip,
+                "Prescribed EOY Bonus",
+            ) > 0
+        ):
+            period_number = 7
+
+        return period_number
+
+    from mauritius_payroll.payroll.paye_periods import (
+        calculate_regular_paye_period_context,
+    )
+
+    current_bonus = get_mauritius_csg_base(
+        salary_slip,
+        "Prescribed EOY Bonus",
+    )
+
+    previous_bonus = get_previous_paye_prescribed_bonus(
+        salary_slip
+    )
+
+    context = calculate_regular_paye_period_context(
+        salary_slip.start_date,
+        current_prescribed_bonus=current_bonus,
+        previous_prescribed_bonus=previous_bonus,
+    )
+
+    return context["income_year_period"]
 
 
 def get_mauritius_period_number(value):

@@ -17,20 +17,11 @@ def calculate_mauritius_paye_projection(salary_slip):
 
     periods = int(rules.paye_periods)
 
-    current_period = mss.get_mauritius_period_number(
-        salary_slip.start_date
+    current_period = mss.get_mauritius_document_paye_period(
+        salary_slip
     )
 
     start_date = getdate(salary_slip.start_date)
-
-    if (
-        start_date.month == 12
-        and mss.get_mauritius_csg_base(
-            salary_slip,
-            "Prescribed EOY Bonus",
-        ) > 0
-    ):
-        current_period = 7
 
     tax_row = mss.get_income_tax_row(salary_slip)
 

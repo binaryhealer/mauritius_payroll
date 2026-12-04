@@ -23,18 +23,9 @@ def build_paye_snapshot(salary_slip, projection):
 
     periods = int(rules.paye_periods)
 
-    period_number = mss.get_mauritius_period_number(
-        salary_slip.start_date
+    period_number = mss.get_mauritius_document_paye_period(
+        salary_slip
     )
-
-    if (
-        getdate(salary_slip.start_date).month == 12
-        and mss.get_mauritius_csg_base(
-            salary_slip,
-            "Prescribed EOY Bonus",
-        ) > 0
-    ):
-        period_number = 7
 
     from mauritius_payroll.payroll.edf_carry_forward import (
         get_edf_source_evidence,
