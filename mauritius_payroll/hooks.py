@@ -766,3 +766,64 @@ for _event, _function in (
     if _handler not in _edf_events[_event]:
 
         _edf_events[_event].append(_handler)
+
+
+# Mauritius payment evidence protection
+
+_payment_evidence_hooks = {
+    "validate": [
+        "mauritius_payroll.payroll.payment_evidence.protect_payment_evidence",
+    ],
+    "before_submit": [
+        "mauritius_payroll.payroll.payment_evidence.protect_payment_evidence",
+    ],
+    "before_update_after_submit": [
+        "mauritius_payroll.payroll.payment_evidence.protect_payment_evidence",
+    ],
+    "before_cancel": [
+        "mauritius_payroll.payroll.payment_evidence.protect_payment_evidence",
+        "mauritius_payroll.payroll.payment_evidence.protect_verified_payment_cancellation",
+    ],
+}
+
+for _event, _handlers in _payment_evidence_hooks.items():
+
+    _existing = doc_events.setdefault(
+        "Salary Slip", {}
+    ).get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+
+    _existing = list(_existing)
+
+    for _handler in _handlers:
+
+        if _handler not in _existing:
+            _existing.append(_handler)
+
+    doc_events["Salary Slip"][_event] = _existing
+
+
+
+# Automatic payment evidence field installation
+
+_payment_evidence_installer = (
+    "mauritius_payroll.payroll.payment_evidence_fields."
+    "ensure_payment_evidence_fields"
+)
+
+for _hook_name in ("after_install", "after_migrate"):
+
+    _existing = globals().get(_hook_name, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+
+    _existing = list(_existing or [])
+
+    if _payment_evidence_installer not in _existing:
+
+        _existing.append(_payment_evidence_installer)
+
+    globals()[_hook_name] = _existing
