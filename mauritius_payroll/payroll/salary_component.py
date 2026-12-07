@@ -89,6 +89,8 @@ def validate_mauritius_salary_component(doc, method=None):
 
     reset_classification_review_if_changed(doc)
 
+    validate_mra_reporting_classification(doc)
+
 
 REVIEW_FIELD = "custom_mauritius_classification_reviewed"
 
@@ -214,4 +216,205 @@ def validate_salary_slip_classification_review(
                 "the classification review."
             ).format(", ".join(sorted(pending))),
             title=_("Salary Component Review Required"),
+        )
+
+# -------------------------------------------------------------------
+# Independent MRA reporting classification
+# -------------------------------------------------------------------
+
+MRA_REPORTING_CLASSIFICATION_FIELD = (
+    "custom_mauritius_mra_reporting_classification"
+)
+
+MRA_REPORTING_REVIEW_FIELD = (
+    "custom_mauritius_mra_reporting_reviewed"
+)
+
+MRA_REPORTING_CLASSIFICATIONS = (
+    "Ordinary Earnings",
+    "Wage Relativity Adjustment",
+    "Special Allowance 2024",
+    "Travelling Allowance",
+    "Fringe Benefit",
+    "Prescribed EOY Bonus",
+    "Other Bonus",
+    "Arrear",
+    "Director's Fees",
+    "Manual Review",
+)
+
+
+def get_mra_reporting_classification_signature(doc):
+
+    return (
+        get_classification_signature(doc),
+        (
+            doc.get(
+                MRA_REPORTING_CLASSIFICATION_FIELD
+            ) or ""
+        ).strip(),
+    )
+
+
+def validate_mra_reporting_classification(doc):
+
+    if not doc.meta.has_field(
+        MRA_REPORTING_CLASSIFICATION_FIELD
+    ):
+        return
+
+    if not doc.meta.has_field(
+        MRA_REPORTING_REVIEW_FIELD
+    ):
+        return
+
+    classification = (
+        doc.get(
+            MRA_REPORTING_CLASSIFICATION_FIELD
+        ) or ""
+    ).strip()
+
+    reviewed = cint(
+        doc.get(MRA_REPORTING_REVIEW_FIELD)
+    )
+
+    is_earning = (
+        doc.get("type") == "Earning"
+    )
+
+    is_statistical = cint(
+        doc.get("statistical_component")
+    )
+
+    if classification and (
+        classification not in
+        MRA_REPORTING_CLASSIFICATIONS
+    ):
+
+        frappe.throw(
+            _("Invalid MRA Reporting Classification.")
+        )
+
+    if not is_earning or is_statistical:
+
+        if classification:
+
+            frappe.throw(
+                _(
+                    "MRA reporting classifications can "
+                    "only be applied to non-statistical "
+                    "earning Salary Components."
+                )
+            )
+
+        doc.set(MRA_REPORTING_REVIEW_FIELD, 0)
+
+        return
+
+    # Reset approval when a new component is created.
+
+    if doc.is_new():
+
+        doc.set(MRA_REPORTING_REVIEW_FIELD, 0)
+
+    else:
+
+        previous = doc.get_doc_before_save()
+
+        if previous and (
+            get_mra_reporting_classification_signature(previous)
+            != get_mra_reporting_classification_signature(doc)
+        ):
+
+            doc.set(MRA_REPORTING_REVIEW_FIELD, 0)
+
+            frappe.msgprint(
+                _(
+                    "MRA reporting classification or statutory "
+                    "treatment has changed. Review the reporting "
+                    "classification again before statutory export."
+                ),
+                indicator="orange",
+            )
+
+    # Incomplete classifications can be saved but cannot
+    # be approved for reporting.
+
+    if classification in ("", "Manual Review"):
+
+        doc.set(MRA_REPORTING_REVIEW_FIELD, 0)
+
+        return
+
+    # Check compatibility with existing payroll treatment
+    # only when reporting approval is requested.
+    #
+    # This does not change any statutory calculation flags.
+
+    if not cint(
+        doc.get(MRA_REPORTING_REVIEW_FIELD)
+    ):
+        return
+
+    transport = (
+        doc.get(
+            "custom_mauritius_transport_treatment"
+        ) or ""
+    ).strip()
+
+    csg_treatment = (
+        doc.get(
+            "custom_mauritius_csg_treatment"
+        ) or ""
+    ).strip()
+
+    if bool(transport) != (
+        classification == "Travelling Allowance"
+    ):
+
+        frappe.throw(
+            _(
+                "MRA travelling allowance classification "
+                "must agree with the existing Mauritius "
+                "Transport Treatment."
+            )
+        )
+
+    if (
+        csg_treatment == "Prescribed EOY Bonus"
+    ) != (
+        classification == "Prescribed EOY Bonus"
+    ):
+
+        frappe.throw(
+            _(
+                "MRA prescribed EOY bonus classification "
+                "must agree with the existing Mauritius "
+                "CSG Treatment."
+            )
+        )
+
+    if (
+        doc.name == "Arrear"
+        and classification != "Arrear"
+    ):
+
+        frappe.throw(
+            _(
+                "The standard Arrear component must "
+                "retain its Arrear reporting classification."
+            )
+        )
+
+    if (
+        doc.name == "Fringe Benefit"
+        and classification != "Fringe Benefit"
+    ):
+
+        frappe.throw(
+            _(
+                "The standard Fringe Benefit component "
+                "must retain its Fringe Benefit reporting "
+                "classification."
+            )
         )

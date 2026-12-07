@@ -415,6 +415,9 @@ fixtures = [
                     "Salary Component-custom_mauritius_eoy_bonus_qualifying_earning",
                     "Salary Component-custom_mauritius_transport_treatment",
                     "Salary Component-custom_mauritius_classification_reviewed",
+                    "Salary Component-custom_mauritius_mra_reporting_classification",
+                    "Salary Component-custom_mauritius_mra_reporting_reviewed",
+                    "Salary Slip-custom_mauritius_mra_reporting_snapshot",
                     "Salary Slip-custom_mauritius_overtime_request_names",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
                     "Salary Structure Assignment-custom_mauritius_private_car_registration",
@@ -916,3 +919,43 @@ for _classification_event in ("validate", "before_submit"):
     doc_events["Salary Slip"][_classification_event] = (
         _classification_handlers
     )
+
+# Mauritius MRA reporting snapshot hooks
+
+_mra_snapshot_hooks = {
+    "before_submit": (
+        "mauritius_payroll.payroll.mra_reporting_snapshot."
+        "capture_mra_reporting_snapshot"
+    ),
+    "validate": (
+        "mauritius_payroll.payroll.mra_reporting_snapshot."
+        "protect_mra_reporting_snapshot"
+    ),
+    "before_update_after_submit": (
+        "mauritius_payroll.payroll.mra_reporting_snapshot."
+        "protect_mra_reporting_snapshot"
+    ),
+    "before_cancel": (
+        "mauritius_payroll.payroll.mra_reporting_snapshot."
+        "protect_mra_reporting_snapshot"
+    ),
+}
+
+for _event, _handler in _mra_snapshot_hooks.items():
+
+    _existing = doc_events["Salary Slip"].get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+    else:
+        _existing = list(_existing)
+
+    if _handler not in _existing:
+        _existing.append(_handler)
+
+    doc_events["Salary Slip"][_event] = _existing
+
+del _mra_snapshot_hooks
+del _event
+del _handler
+del _existing

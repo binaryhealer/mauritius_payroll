@@ -32,6 +32,10 @@ from mauritius_payroll.payroll.payment_evidence_reader import (
     read_salary_payment_evidence,
 )
 
+from mauritius_payroll.payroll.mra_reporting_snapshot import (
+    get_submitted_mra_reporting_snapshot,
+)
+
 
 DEDUCTION_COMPONENTS = {
     "paye": "PAYE",
@@ -477,6 +481,114 @@ def apply_reporting_payment_evidence(slip, row):
     row["production_payment_verified"] = False
 
 
+def apply_mra_reporting_snapshot(slip, row):
+    """
+    Consume frozen reporting evidence from submitted payroll.
+
+    Never reconstruct historical reporting classifications
+    from current Salary Component configuration.
+    """
+
+    row.update({
+        "mra_reporting_snapshot_available": False,
+        "mra_reporting_snapshot_version": None,
+        "mra_reporting_evidence_source": None,
+        "mra_reporting_classification_complete": False,
+        "mra_reporting_status": "Historical Review",
+        "mra_frozen_earnings": None,
+        "mra_frozen_transport": None,
+        "mra_frozen_eoy_information": None,
+        "mra_frozen_gross_cash_earnings": None,
+        "mra_frozen_fringe_benefit_total": None,
+        "mra_classification_issues": [],
+        "mra_export_ready": False,
+    })
+
+    try:
+
+        snapshot = get_submitted_mra_reporting_snapshot(
+            slip
+        )
+
+    except (
+        frappe.ValidationError,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        InvalidOperation,
+    ):
+
+        row["mra_reporting_status"] = "Invalid Evidence"
+
+        row["issues"].append(
+            reporting_issue(
+                "MRA_REPORTING_SNAPSHOT_INVALID",
+                "Frozen MRA reporting evidence is invalid.",
+            )
+        )
+
+        return
+
+    if snapshot is None:
+
+        row["issues"].append(
+            reporting_issue(
+                "MRA_REPORTING_SNAPSHOT_MISSING",
+                "Historical MRA reporting classification "
+                "requires independent verification.",
+            )
+        )
+
+        return
+
+    classification_complete = (
+        snapshot["classification_complete"] is True
+    )
+
+    row.update({
+        "mra_reporting_snapshot_available": True,
+        "mra_reporting_snapshot_version":
+            snapshot["snapshot_version"],
+        "mra_reporting_evidence_source":
+            "Submitted MRA Reporting Snapshot",
+        "mra_reporting_classification_complete":
+            classification_complete,
+        "mra_reporting_status": (
+            "Classification Complete"
+            if classification_complete
+            else "Classification Review Required"
+        ),
+        "mra_frozen_earnings":
+            snapshot["earnings"],
+        "mra_frozen_transport":
+            snapshot["transport"],
+        "mra_frozen_eoy_information":
+            snapshot["eoy_information"],
+        "mra_frozen_gross_cash_earnings":
+            snapshot["gross_cash_earnings"],
+        "mra_frozen_fringe_benefit_total":
+            snapshot["fringe_benefit_total"],
+        "mra_classification_issues":
+            snapshot["issues"],
+    })
+
+    for issue in snapshot["issues"]:
+
+        row["issues"].append(
+            reporting_issue(
+                issue["code"],
+                "MRA reporting review required for: "
+                + issue["salary_component"],
+            )
+        )
+
+    # Reporting classification completeness does not
+    # establish financial or statutory filing readiness.
+
+    row["mra_export_ready"] = False
+
+
 def collect_salary_slip_reporting_data(slip):
 
     slip.check_permission("read")
@@ -669,6 +781,8 @@ def collect_salary_slip_reporting_data(slip):
     )
 
     apply_reporting_payment_evidence(slip, row)
+
+    apply_mra_reporting_snapshot(slip, row)
 
     if slip.get("custom_mauritius_arrear_snapshot") or any(
         earning.salary_component == "Arrear"
