@@ -1,0 +1,17 @@
+{
+  "doctype": "Page",
+  "name": "mauritius-statutory-reporting",
+  "page_name": "mauritius-statutory-reporting",
+  "title": "Mauritius Statutory Reporting",
+  "module": "Mauritius Payroll",
+  "standard": "Yes",
+  "system_page": 0,
+  "roles": [
+    {
+      "role": "System Manager"
+    },
+    {
+      "role": "HR Manager"
+    }
+  ]
+}
