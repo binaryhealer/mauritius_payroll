@@ -31,7 +31,15 @@
   "paye_configuration_section",
   "allow_edf_carry_forward",
   "setup_section",
-  "notes"
+  "notes",
+  "mra_reporting_section",
+  "mra_ern",
+  "mra_brn",
+  "mra_declarant_name",
+  "mra_reporting_column",
+  "mra_reporting_phone",
+  "mra_reporting_mobile",
+  "mra_reporting_email"
  ],
  "fields": [
   {
@@ -211,6 +219,49 @@
    "label": "Allow Previous-Year EDF in July and August",
    "default": "0",
    "description": "Allow temporary use of the immediately preceding income year's EDF for continuing employees who have not furnished a new EDF."
+  },
+  {
+   "fieldname": "mra_reporting_section",
+   "label": "MRA Statutory Reporting",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "mra_ern",
+   "label": "Employer Registration Number (ERN)",
+   "fieldtype": "Data",
+   "length": 8
+  },
+  {
+   "fieldname": "mra_brn",
+   "label": "Business Registration Number (BRN)",
+   "fieldtype": "Data",
+   "length": 9
+  },
+  {
+   "fieldname": "mra_declarant_name",
+   "label": "Declarant Name",
+   "fieldtype": "Data",
+   "length": 80
+  },
+  {
+   "fieldname": "mra_reporting_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "mra_reporting_phone",
+   "label": "Reporting Telephone",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "mra_reporting_mobile",
+   "label": "Reporting Mobile",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "mra_reporting_email",
+   "label": "Reporting Email",
+   "fieldtype": "Data",
+   "options": "Email"
   }
  ],
  "index_web_pages_for_search": 1,
