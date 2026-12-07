@@ -325,7 +325,7 @@ def build_legacy_verification_snapshot(doc):
     return snapshot
 
 
-def validate_supporting_evidence(doc):
+def validate_supporting_evidence(doc, attachment_field="supporting_document"):
 
     import hashlib
 
@@ -334,6 +334,7 @@ def validate_supporting_evidence(doc):
         "Mauritius Historical EOY Verification",
         "Mauritius Historical Arrear Verification",
         "Mauritius PAYE Authorisation",
+        "Mauritius Historical Annual Reporting Verification",
     )
 
     if doc.doctype not in allowed_doctypes:
@@ -341,7 +342,26 @@ def validate_supporting_evidence(doc):
             _("Unsupported payroll verification document.")
         )
 
-    if not doc.supporting_document:
+    allowed_fields = {"supporting_document"}
+
+    if doc.doctype == (
+        "Mauritius Historical Annual Reporting Verification"
+    ):
+
+        allowed_fields.update({
+            "historical_evidence_document",
+            "payment_supporting_document",
+        })
+
+    if attachment_field not in allowed_fields:
+
+        frappe.throw(
+            _("Unsupported payroll evidence attachment field.")
+        )
+
+    attachment_url = doc.get(attachment_field)
+
+    if not attachment_url:
         frappe.throw(
             _("Supporting payroll documentation is required.")
         )
@@ -349,7 +369,7 @@ def validate_supporting_evidence(doc):
     files = frappe.get_all(
         "File",
         filters={
-            "file_url": doc.supporting_document,
+            "file_url": attachment_url,
             "attached_to_doctype": doc.doctype,
             "attached_to_name": doc.name,
             "is_folder": 0,
@@ -389,7 +409,7 @@ def validate_supporting_evidence(doc):
 
         fieldname = file_doc.attached_to_field
 
-        if fieldname == "supporting_document":
+        if fieldname == attachment_field:
             field_references.append(file_doc)
 
         elif not fieldname:

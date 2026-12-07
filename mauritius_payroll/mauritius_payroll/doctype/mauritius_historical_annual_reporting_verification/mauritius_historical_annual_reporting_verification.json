@@ -1,0 +1,635 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical Annual Reporting Verification",
+ "module": "Mauritius Payroll",
+ "engine": "InnoDB",
+ "autoname": "format:MHARV-{YYYY}-{#####}",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "allow_rename": 0,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "title_field": "employee_name",
+ "field_order": [
+  "source_section",
+  "source_type",
+  "salary_slip",
+  "payroll_opening",
+  "opening_detail",
+  "source_column",
+  "payroll_month",
+  "income_year",
+  "employee_section",
+  "company",
+  "employee",
+  "employee_column",
+  "employee_name",
+  "currency",
+  "original_section",
+  "original_information",
+  "recorded_gross_cash",
+  "recorded_fringe_benefits",
+  "original_column",
+  "recorded_taxable_emoluments",
+  "recorded_paye",
+  "recorded_fsc",
+  "source_evidence_status",
+  "historical_evidence_section",
+  "historical_evidence_information",
+  "additional_evidence_required",
+  "historical_evidence_status",
+  "provide_historical_gross_cash",
+  "confirmed_historical_gross_cash",
+  "provide_historical_fringe_benefits",
+  "confirmed_historical_fringe_benefits",
+  "provide_historical_taxable_emoluments",
+  "confirmed_historical_taxable_emoluments",
+  "historical_evidence_column",
+  "historical_evidence_document",
+  "historical_evidence_notes",
+  "historical_evidence_confirmed",
+  "earnings_section",
+  "salary_wages_allowances_bonus",
+  "entertainment_allowance",
+  "transport_travelling",
+  "other_expense_reimbursement",
+  "lump_sum",
+  "retirement_pension_annuity",
+  "benefits_column",
+  "car_benefit",
+  "house_benefit",
+  "tax_benefit",
+  "other_benefit",
+  "total_classified_emoluments",
+  "reconciliation_difference",
+  "tax_section",
+  "exempt_emoluments",
+  "verified_recorded_paye",
+  "tax_column",
+  "financial_breakdown_confirmed",
+  "reconciliation_section",
+  "classified_cash_earnings",
+  "cash_reconciliation_difference",
+  "classified_fringe_benefits",
+  "benefit_reconciliation_difference",
+  "reconciliation_column",
+  "paye_reconciliation_difference",
+  "reconciliation_status",
+  "reconciliation_messages",
+  "payment_section",
+  "actual_payment_date",
+  "payment_evidence_type",
+  "payment_column",
+  "payment_reference",
+  "payment_supporting_document",
+  "verification_section",
+  "supporting_document",
+  "verification_notes",
+  "history_confirmed",
+  "verification_column",
+  "verified_by",
+  "verified_on",
+  "annual_reporting_snapshot",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "source_section",
+   "label": "Historical Payroll Source",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "source_type",
+   "label": "Source Type",
+   "fieldtype": "Select",
+   "options": "\nSalary Slip\nPayroll Opening",
+   "reqd": 1
+  },
+  {
+   "fieldname": "salary_slip",
+   "label": "Salary Slip",
+   "fieldtype": "Link",
+   "options": "Salary Slip",
+   "depends_on": "eval:doc.source_type=='Salary Slip'",
+   "mandatory_depends_on": "eval:doc.source_type=='Salary Slip'"
+  },
+  {
+   "fieldname": "payroll_opening",
+   "label": "Payroll Opening",
+   "fieldtype": "Link",
+   "options": "Mauritius Payroll Opening",
+   "depends_on": "eval:doc.source_type=='Payroll Opening'",
+   "mandatory_depends_on": "eval:doc.source_type=='Payroll Opening'"
+  },
+  {
+   "fieldname": "opening_detail",
+   "label": "Opening Detail Reference",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "no_copy": 1,
+   "depends_on": "eval:doc.source_type=='Payroll Opening'"
+  },
+  {
+   "fieldname": "source_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "income_year",
+   "label": "Income Year Ending",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_section",
+   "label": "Employee Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "employee_name",
+   "label": "Employee Name",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "original_section",
+   "label": "Original Payroll Information",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "original_information",
+   "label": "",
+   "fieldtype": "HTML",
+   "options": "<p>Original payroll amounts are displayed for reconciliation. This verification document does not modify historical payroll or create accounting entries.</p>"
+  },
+  {
+   "fieldname": "recorded_gross_cash",
+   "label": "Recorded Gross Cash Earnings",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "recorded_fringe_benefits",
+   "label": "Recorded Fringe Benefits",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "original_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "recorded_taxable_emoluments",
+   "label": "Recorded Taxable Emoluments",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "recorded_paye",
+   "label": "Recorded PAYE",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "recorded_fsc",
+   "label": "Recorded FSC",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_evidence_status",
+   "label": "Source Evidence Status",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "earnings_section",
+   "label": "Annual Reporting Earnings Breakdown",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "salary_wages_allowances_bonus",
+   "label": "Salary, Wages, Allowances and Bonus",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "entertainment_allowance",
+   "label": "Entertainment Allowance",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "transport_travelling",
+   "label": "Transport / Travelling",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "other_expense_reimbursement",
+   "label": "Other Expense Reimbursement",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "lump_sum",
+   "label": "Lump Sum",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "retirement_pension_annuity",
+   "label": "Retirement Pension / Annuity",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "benefits_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "car_benefit",
+   "label": "Car Benefit",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "house_benefit",
+   "label": "House Benefit",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "tax_benefit",
+   "label": "Tax Benefit",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "other_benefit",
+   "label": "Other Benefit",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "total_classified_emoluments",
+   "label": "Total Classified Emoluments",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reconciliation_difference",
+   "label": "Reconciliation Difference",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tax_section",
+   "label": "Exempt Emoluments and PAYE",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "exempt_emoluments",
+   "label": "Exempt Emoluments",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "verified_recorded_paye",
+   "label": "Confirmed Historical PAYE",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "tax_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "financial_breakdown_confirmed",
+   "label": "All Financial Categories Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1,
+   "description": "Confirm that every applicable category has been completed and all zero amounts are intentional."
+  },
+  {
+   "fieldname": "payment_section",
+   "label": "Historical Payment Evidence",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "actual_payment_date",
+   "label": "Actual Payment Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "payment_evidence_type",
+   "label": "Payment Evidence Type",
+   "fieldtype": "Select",
+   "options": "\nBank Statement\nBank Payment Confirmation\nSigned Payroll Payment Record\nOther Supporting Evidence"
+  },
+  {
+   "fieldname": "payment_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payment_reference",
+   "label": "Payment Reference",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "payment_supporting_document",
+   "label": "Payment Supporting Document",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "verification_section",
+   "label": "Historical Verification",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Supporting Payroll Document",
+   "fieldtype": "Attach",
+   "reqd": 1
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "history_confirmed",
+   "label": "Historical Annual Reporting Information Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "annual_reporting_snapshot",
+   "label": "Frozen Annual Reporting Evidence",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Mauritius Historical Annual Reporting Verification",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reconciliation_section",
+   "label": "Financial Reconciliation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "classified_cash_earnings",
+   "label": "Classified Cash Earnings",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "cash_reconciliation_difference",
+   "label": "Cash Earnings Difference",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "classified_fringe_benefits",
+   "label": "Classified Fringe Benefits",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "benefit_reconciliation_difference",
+   "label": "Fringe Benefit Difference",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reconciliation_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paye_reconciliation_difference",
+   "label": "PAYE Difference",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reconciliation_status",
+   "label": "Reconciliation Status",
+   "fieldtype": "Select",
+   "options": "\nIncomplete\nMismatch\nReconciled",
+   "default": "Incomplete",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reconciliation_messages",
+   "label": "Reconciliation Review",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "historical_evidence_section",
+   "label": "Missing Historical Financial Evidence",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "historical_evidence_information",
+   "fieldtype": "HTML",
+   "options": "<p>Complete this section only when original payroll information is missing or incomplete. Supporting documentation is required. Original payroll records will not be modified.</p>"
+  },
+  {
+   "fieldname": "additional_evidence_required",
+   "label": "Additional Evidence Required",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "historical_evidence_status",
+   "label": "Historical Evidence Status",
+   "fieldtype": "Select",
+   "options": "\nNot Required\nIncomplete\nAvailable for Review",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "provide_historical_gross_cash",
+   "label": "Provide Historical Gross Cash Earnings",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "confirmed_historical_gross_cash",
+   "label": "Confirmed Historical Gross Cash Earnings",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "depends_on": "eval:doc.provide_historical_gross_cash",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "provide_historical_fringe_benefits",
+   "label": "Provide Historical Fringe Benefits",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "confirmed_historical_fringe_benefits",
+   "label": "Confirmed Historical Fringe Benefits",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "depends_on": "eval:doc.provide_historical_fringe_benefits",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "provide_historical_taxable_emoluments",
+   "label": "Provide Historical Taxable Emoluments",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "confirmed_historical_taxable_emoluments",
+   "label": "Confirmed Historical Taxable Emoluments",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "depends_on": "eval:doc.provide_historical_taxable_emoluments",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "historical_evidence_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "historical_evidence_document",
+   "label": "Additional Supporting Evidence",
+   "fieldtype": "Attach",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "historical_evidence_notes",
+   "label": "Historical Evidence Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "historical_evidence_confirmed",
+   "label": "Additional Historical Amounts Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1,
+   "description": "Confirm that the supplied historical amounts match the supporting evidence, including any intentional zero amounts."
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "report": 1,
+   "print": 1
+  },
+  {
+   "role": "HR User",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ]
+}

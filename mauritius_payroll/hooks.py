@@ -418,6 +418,9 @@ fixtures = [
                     "Salary Component-custom_mauritius_mra_reporting_classification",
                     "Salary Component-custom_mauritius_mra_reporting_reviewed",
                     "Salary Slip-custom_mauritius_mra_reporting_snapshot",
+                    "Salary Component-custom_mauritius_roe_classification",
+                    "Salary Component-custom_mauritius_roe_reviewed",
+                    "Salary Slip-custom_mauritius_annual_reporting_snapshot",
                     "Salary Slip-custom_mauritius_overtime_request_names",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
                     "Salary Structure Assignment-custom_mauritius_private_car_registration",
@@ -958,4 +961,89 @@ for _event, _handler in _mra_snapshot_hooks.items():
 del _mra_snapshot_hooks
 del _event
 del _handler
+del _existing
+
+
+# Mauritius annual ROE and SOE reporting snapshot hooks
+
+_annual_reporting_snapshot_hooks = {
+    "before_submit": (
+        "mauritius_payroll.payroll.annual_reporting_snapshot."
+        "capture_annual_reporting_snapshot"
+    ),
+    "validate": (
+        "mauritius_payroll.payroll.annual_reporting_snapshot."
+        "protect_annual_reporting_snapshot"
+    ),
+    "before_update_after_submit": (
+        "mauritius_payroll.payroll.annual_reporting_snapshot."
+        "protect_annual_reporting_snapshot"
+    ),
+    "before_cancel": (
+        "mauritius_payroll.payroll.annual_reporting_snapshot."
+        "protect_annual_reporting_snapshot"
+    ),
+}
+
+for _event, _handler in _annual_reporting_snapshot_hooks.items():
+
+    _existing = doc_events.setdefault(
+        "Salary Slip", {}
+    ).get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+    else:
+        _existing = list(_existing)
+
+    if _handler not in _existing:
+        _existing.append(_handler)
+
+    doc_events["Salary Slip"][_event] = _existing
+
+del _annual_reporting_snapshot_hooks
+del _event
+del _handler
+del _existing
+
+
+# Historical annual source protection hooks
+
+_annual_source_protection_handler = (
+    "mauritius_payroll.payroll."
+    "historical_annual_source_protection."
+    "protect_verified_annual_source"
+)
+
+for _doctype in (
+    "Salary Slip",
+    "Mauritius Payroll Opening",
+):
+
+    for _event in (
+        "before_cancel",
+        "before_update_after_submit",
+    ):
+
+        _existing = doc_events.setdefault(
+            _doctype, {}
+        ).get(_event, [])
+
+        if isinstance(_existing, str):
+            _existing = [_existing]
+        else:
+            _existing = list(_existing or [])
+
+        if _annual_source_protection_handler not in _existing:
+
+            _existing.insert(
+                0,
+                _annual_source_protection_handler
+            )
+
+        doc_events[_doctype][_event] = _existing
+
+del _annual_source_protection_handler
+del _doctype
+del _event
 del _existing
