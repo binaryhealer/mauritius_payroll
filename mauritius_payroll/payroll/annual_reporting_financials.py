@@ -116,6 +116,10 @@ def build_annual_financials(
                 continue
 
             source = sources[0]
+
+            if source.get("included_in_totals") is not True:
+                continue
+
             source_type = source["source_type"]
             source_name = source["source_name"]
 
@@ -153,6 +157,22 @@ def build_annual_financials(
                     raise ValueError(
                         "Annual Salary Slip source mismatch"
                     )
+
+                from frappe.utils import getdate
+
+                if (
+                    getdate(slip.end_date)
+                    > getdate(coverage["as_of_date"])
+                ):
+
+                    issues.append(make_issue(
+                        "ANNUAL_SOURCE_AFTER_CUTOFF",
+                        "Salary Slip ends after reporting cutoff.",
+                        source_name=source_name,
+                        month=month,
+                    ))
+
+                    continue
 
                 record = dict(
                     collect_salary_slip_reporting_data(slip)
@@ -258,7 +278,27 @@ def build_annual_financials(
 
             records.append(record)
 
-        if employee_row["supplementary_sources"]:
+        eligible_supplementary = [
+            source
+            for source in employee_row["supplementary_sources"]
+            if source.get("included_in_totals") is True
+        ]
+
+        excluded_supplementary = [
+            source
+            for source in employee_row["supplementary_sources"]
+            if source.get("included_in_totals") is not True
+        ]
+
+        for source in excluded_supplementary:
+
+            issues.append(make_issue(
+                "ANNUAL_SUPPLEMENTARY_AFTER_CUTOFF",
+                "Supplementary payment is after the cutoff.",
+                source_name=source["source_name"],
+            ))
+
+        if eligible_supplementary:
 
             issues.append(make_issue(
                 "ANNUAL_SUPPLEMENTARY_REVIEW",

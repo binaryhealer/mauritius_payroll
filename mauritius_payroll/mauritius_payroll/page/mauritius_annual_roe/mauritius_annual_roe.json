@@ -1,0 +1,23 @@
+{
+ "doctype": "Page",
+ "name": "mauritius-annual-roe",
+ "page_name": "mauritius-annual-roe",
+ "title": "Return of Employees (ROE)",
+ "module": "Mauritius Payroll",
+ "standard": "Yes",
+ "system_page": 0,
+ "icon": "",
+ "restrict_to_domain": "",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "HR Manager"
+  }
+ ],
+ "creation": "2026-12-08 11:00:00.000000",
+ "modified": "2026-12-08 11:00:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator"
+}

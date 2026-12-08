@@ -119,6 +119,10 @@ def build_annual_coverage(
                 sources[slip.employee][month].append({
                     "source_type": "Salary Slip",
                     "source_name": slip.name,
+                    "period_end": str(slip.end_date),
+                    "included_in_totals": (
+                        getdate(slip.end_date) <= cutoff
+                    ),
                 })
 
     openings = frappe.get_all(
@@ -155,6 +159,10 @@ def build_annual_coverage(
                 "source_type": "Payroll Opening",
                 "source_name": opening.name,
                 "source_row": row.name,
+                "period_end": str(get_last_day(month)),
+                "included_in_totals": (
+                    get_last_day(month) <= cutoff
+                ),
                 "history_verified": bool(
                     opening.history_verified
                     and row.history_confirmed
@@ -186,6 +194,9 @@ def build_annual_coverage(
             "source_type": "Supplementary Payroll",
             "source_name": doc.name,
             "payment_date": str(doc.payment_date),
+            "included_in_totals": (
+                getdate(doc.payment_date) <= cutoff
+            ),
         })
 
     rows = []
@@ -235,7 +246,25 @@ def build_annual_coverage(
                 or (leaving and month > leaving)
             )
 
-            future = month > cutoff
+            future = month_end > cutoff
+
+            excluded_records = [
+                source for source in records
+                if not source["included_in_totals"]
+            ]
+
+            for source in excluded_records:
+
+                issues.append({
+                    "code": "ANNUAL_SOURCE_AFTER_CUTOFF",
+                    "message": (
+                        "Payroll period ends after the reporting "
+                        "cutoff and is excluded from recorded totals."
+                    ),
+                    "severity": "Blocking",
+                    "month": str(month),
+                    "source_name": source["source_name"],
+                })
 
             if len(records) > 1:
 
@@ -257,11 +286,16 @@ def build_annual_coverage(
                         "month": str(month),
                     })
 
-                if future:
+                if future and records[0]["included_in_totals"]:
 
                     issues.append({
-                        "code": "FUTURE_PAYROLL_RECORD",
+                        "code": "ANNUAL_PARTIAL_MONTH_REVIEW",
+                        "message": (
+                            "Payroll source ends before the cutoff "
+                            "but the calendar month is incomplete."
+                        ),
                         "month": str(month),
+                        "source_name": records[0]["source_name"],
                     })
 
                 if (

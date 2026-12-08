@@ -404,7 +404,7 @@ const mharv_events = {
         frm.set_intro(
             __("Review the original payroll information and complete "
                 + "the annual reporting breakdown. "
-                + "Submission is not yet enabled."),
+                + "Controlled approval requires complete supporting evidence and reconciliation. Production statutory filing remains disabled."),
             "blue"
         );
     },
