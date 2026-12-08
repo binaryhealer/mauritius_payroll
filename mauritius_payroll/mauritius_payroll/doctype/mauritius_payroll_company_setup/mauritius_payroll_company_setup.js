@@ -1,13 +1,69 @@
 frappe.ui.form.on("Mauritius Payroll Company Setup", {
     setup(frm) {
-        frm.set_query("director_fees_expense_account", () => ({
+
+        const liabilityFields = [
+            "payroll_payable_account",
+            "paye_payable_account",
+            "csg_payable_account",
+            "nsf_payable_account",
+            "fsc_payable_account",
+            "hrdc_payable_account",
+            "prgf_payable_account"
+        ];
+
+        const expenseFields = [
+            "salary_expense_account",
+            "employer_csg_expense_account",
+            "employer_nsf_expense_account",
+            "hrdc_expense_account",
+            "prgf_expense_account",
+            "eoy_bonus_expense_account",
+            "transport_expense_account",
+            "overtime_expense_account",
+            "director_fees_expense_account"
+        ];
+
+        liabilityFields.forEach(field => {
+
+            frm.set_query(field, () => ({
+                filters: {
+                    company: frm.doc.company || "",
+                    root_type: "Liability",
+                    is_group: 0,
+                    disabled: 0
+                }
+            }));
+
+        });
+
+        expenseFields.forEach(field => {
+
+            frm.set_query(field, () => ({
+                filters: {
+                    company: frm.doc.company || "",
+                    root_type: "Expense",
+                    is_group: 0,
+                    disabled: 0
+                }
+            }));
+
+        });
+
+        frm.set_query("cost_center", () => ({
             filters: {
-                company: frm.doc.company,
-                root_type: "Expense",
+                company: frm.doc.company || "",
                 is_group: 0,
                 disabled: 0
             }
         }));
+
+        frm.set_query("company", () => ({
+            filters: {
+                country: "Mauritius",
+                default_currency: "MUR"
+            }
+        }));
+
     },
 
     refresh(frm) {

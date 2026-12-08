@@ -286,6 +286,8 @@ class MauritiusPayrollCompanySetup(Document):
             "Arrear": self.salary_expense_account,
             "Statutory EOY Bonus": self.eoy_bonus_expense_account,
             "Transport Allowance": self.transport_expense_account,
+            "Bus Fare": self.transport_expense_account,
+            "Leave Encashment": self.salary_expense_account,
             "Overtime": self.overtime_expense_account,
         }
 
@@ -1067,6 +1069,14 @@ class MauritiusPayrollCompanySetup(Document):
             ),
             "Overtime": (
                 self.overtime_expense_account,
+                self.payroll_payable_account,
+            ),
+            "Bus Fare": (
+                self.transport_expense_account,
+                self.payroll_payable_account,
+            ),
+            "Leave Encashment": (
+                self.salary_expense_account,
                 self.payroll_payable_account,
             ),
         }
