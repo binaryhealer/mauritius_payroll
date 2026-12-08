@@ -2488,50 +2488,28 @@ def get_current_mauritius_fsc_taxable_emoluments(salary_slip):
 
 def get_previous_mauritius_fsc(salary_slip):
     """
-    Get cumulative Mauritius FSC already deducted before the
-    current Salary Slip.
+    Return FSC previously deducted by the current employer.
 
-    Includes FSC deducted by:
-    - the current employer on previous submitted Salary Slips; and
-    - the previous employer, where an FSC opening balance exists.
+    Include submitted same-company Salary Slips and
+    same-employer Payroll Opening only.
+
+    Former-employer FSC is reference only.
     """
 
-    opening = get_previous_employment_opening(salary_slip)
+    from mauritius_payroll.payroll.paye_history import (
+        get_previous_current_employer_paye,
+    )
+
     same_employer = get_same_employer_payroll_opening(
         salary_slip
     )
 
-    opening_fsc = (
-        flt(opening.fsc or 0)
-        + flt(same_employer.fsc)
-    )
-
-    start_date = getdate(salary_slip.start_date)
-
-    if start_date.month == 7:
-        return opening_fsc
-
-    period_start = getdate(
-        salary_slip.payroll_period.start_date
-    )
-
-    previous_period_end = add_days(
-        start_date,
-        -1,
-    )
-
-    current_employer_fsc = (
-        salary_slip.get_salary_slip_details(
-            period_start,
-            previous_period_end,
-            parentfield="deductions",
-            salary_component="Fair Share Contribution",
-        )
-    )
-
     return (
-        flt(current_employer_fsc)
-        + opening_fsc
+        get_previous_current_employer_paye(
+            salary_slip,
+            "Fair Share Contribution",
+        )
+        + flt(same_employer.fsc)
     )
 
 def calculate_mauritius_fsc_deduction(
@@ -2630,7 +2608,8 @@ def calculate_mauritius_fsc_for_salary_slip(salary_slip):
     )
 
     previous_taxable = get_previous_taxable_emoluments(
-        salary_slip
+        salary_slip,
+        include_previous_employer=False,
     )
 
     previous_fsc = get_previous_mauritius_fsc(
@@ -3688,84 +3667,33 @@ def get_current_taxable_emoluments(salary_slip):
 
 def get_previous_taxable_emoluments(
     salary_slip,
-    include_previous_employer=True,
+    include_previous_employer=False,
 ):
     """
-    Get cumulative taxable emoluments before the current Salary Slip.
+    Return cumulative taxable emoluments attributable
+    exclusively to the current employer.
 
-    Includes:
-    - taxable earnings from previous submitted Salary Slips with the
-      current employer; and
-    - certified previous-employer taxable emoluments brought forward
-      for the same Mauritius income year.
+    Former-employer balances are reference only.
+    Same-employer Payroll Opening remains included.
     """
 
-    if not include_previous_employer:
-
-        from mauritius_payroll.payroll.paye_history import (
-            get_previous_current_employer_taxable,
+    if include_previous_employer:
+        frappe.throw(
+            "Former-employer emoluments must not be "
+            "included in current-employer payroll calculations."
         )
 
-        same_employer = get_same_employer_payroll_opening(
-            salary_slip
-        )
+    from mauritius_payroll.payroll.paye_history import (
+        get_previous_current_employer_taxable,
+    )
 
-        return (
-            get_previous_current_employer_taxable(salary_slip)
-            + flt(same_employer.taxable_emoluments)
-        )
-
-    # Preserve the existing shared calculation for FSC.
-    opening = get_previous_employment_opening(salary_slip)
     same_employer = get_same_employer_payroll_opening(
         salary_slip
     )
 
-    opening_taxable = (
-        (
-            flt(opening.taxable_emoluments or 0)
-            if include_previous_employer
-            else 0.0
-        )
-        + flt(same_employer.taxable_emoluments)
-    )
-
-    start_date = getdate(salary_slip.start_date)
-
-    # July has no previous Salary Slips in the current payroll period,
-    # but a mid-year joiner can still have previous-employer opening
-    # balances where applicable.
-    if start_date.month == 7:
-        return opening_taxable
-
-    period_start = getdate(
-        salary_slip.payroll_period.start_date
-    )
-
-    previous_period_end = add_days(start_date, -1)
-
-    previous_taxable = salary_slip.get_salary_slip_details(
-        period_start,
-        previous_period_end,
-        parentfield="earnings",
-        is_tax_applicable=1,
-    )
-
-    previous_transport_exempt = (
-        get_previous_mauritius_transport_exempt_amount(
-            salary_slip
-        )
-    )
-
-    current_employer_taxable = max(
-        0,
-        flt(previous_taxable)
-        - flt(previous_transport_exempt),
-    )
-
     return (
-        current_employer_taxable
-        + opening_taxable
+        get_previous_current_employer_taxable(salary_slip)
+        + flt(same_employer.taxable_emoluments)
     )
 
 
