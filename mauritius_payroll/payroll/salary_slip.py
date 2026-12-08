@@ -3734,15 +3734,12 @@ def calculate_mauritius_cumulative_tax(
     """
 
     # Use the exact effective-dated statutory schedule
-    # during controlled development testing.
+    # independently of the installation site name.
     #
     # Older schedules and existing callers without an
     # explicit calculation date retain the legacy engine.
 
-    if (
-        calculation_date
-        and frappe.local.site == "payroll-final-test.local"
-    ):
+    if calculation_date:
 
         from mauritius_payroll.payroll.paye_cumulative_tax import (
             PREVIOUS_SCHEDULE_EFFECTIVE_FROM,
