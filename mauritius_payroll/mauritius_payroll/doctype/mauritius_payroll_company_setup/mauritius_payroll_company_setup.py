@@ -13,7 +13,28 @@ class MauritiusPayrollCompanySetup(Document):
         self.validate_company_accounts()
 
     def validate_company_accounts(self):
-        account_fields = [
+
+        company = frappe.db.get_value(
+            "Company",
+            self.company,
+            ["country", "default_currency"],
+            as_dict=True,
+        )
+
+        if not company:
+            frappe.throw(_("Company does not exist."))
+
+        if company.country != "Mauritius":
+            frappe.throw(
+                _("Mauritius Payroll Company Setup requires a Mauritius company.")
+            )
+
+        if company.default_currency != "MUR":
+            frappe.throw(
+                _("Mauritius Payroll currently requires MUR company currency.")
+            )
+
+        liability_fields = (
             "payroll_payable_account",
             "paye_payable_account",
             "csg_payable_account",
@@ -21,6 +42,9 @@ class MauritiusPayrollCompanySetup(Document):
             "fsc_payable_account",
             "hrdc_payable_account",
             "prgf_payable_account",
+        )
+
+        expense_fields = (
             "salary_expense_account",
             "employer_csg_expense_account",
             "employer_nsf_expense_account",
@@ -30,62 +54,87 @@ class MauritiusPayrollCompanySetup(Document):
             "transport_expense_account",
             "overtime_expense_account",
             "director_fees_expense_account",
-        ]
+        )
 
-        for fieldname in account_fields:
-            account = self.get(fieldname)
+        for root_type, fields in (
+            ("Liability", liability_fields),
+            ("Expense", expense_fields),
+        ):
 
-            if not account:
-                continue
+            for fieldname in fields:
 
-            account_company = frappe.db.get_value(
-                "Account",
-                account,
-                "company",
-            )
+                account = self.get(fieldname)
+                label = self.meta.get_label(fieldname)
 
-            if account_company != self.company:
-                frappe.throw(
-                    _("{0} must belong to company {1}.").format(
-                        self.meta.get_label(fieldname),
-                        self.company,
+                if not account:
+
+                    if self.meta.get_field(fieldname).reqd:
+                        frappe.throw(
+                            _("{0} is required.").format(label)
+                        )
+
+                    continue
+
+                details = frappe.db.get_value(
+                    "Account",
+                    account,
+                    [
+                        "company",
+                        "root_type",
+                        "is_group",
+                        "disabled",
+                    ],
+                    as_dict=True,
+                )
+
+                if not details:
+                    frappe.throw(
+                        _("{0}: account does not exist.").format(label)
                     )
-                )
 
-        if self.director_fees_expense_account:
+                if details.company != self.company:
+                    frappe.throw(
+                        _("{0} must belong to company {1}.").format(
+                            label, self.company
+                        )
+                    )
 
-            account = frappe.db.get_value(
-                "Account",
-                self.director_fees_expense_account,
-                ["root_type", "is_group", "disabled"],
-                as_dict=True,
+                if details.root_type != root_type:
+                    frappe.throw(
+                        _("{0} must be a {1} account.").format(
+                            label, root_type
+                        )
+                    )
+
+                if details.is_group or details.disabled:
+                    frappe.throw(
+                        _("{0} must be an active ledger account.").format(
+                            label
+                        )
+                    )
+
+        if not self.cost_center:
+            frappe.throw(_("Payroll Cost Center is required."))
+
+        cost_center = frappe.db.get_value(
+            "Cost Center",
+            self.cost_center,
+            ["company", "is_group", "disabled"],
+            as_dict=True,
+        )
+
+        if (
+            not cost_center
+            or cost_center.company != self.company
+            or cost_center.is_group
+            or cost_center.disabled
+        ):
+            frappe.throw(
+                _(
+                    "Payroll Cost Center must be an active "
+                    "ledger cost center belonging to company {0}."
+                ).format(self.company)
             )
-
-            if (
-                not account
-                or account.root_type != "Expense"
-                or account.is_group
-                or account.disabled
-            ):
-
-                frappe.throw(
-                    "Director's Fees Expense Account must "
-                    "be an active expense ledger account."
-                )
-
-        if self.cost_center:
-            cost_center_company = frappe.db.get_value(
-                "Cost Center",
-                self.cost_center,
-                "company",
-            )
-
-            if cost_center_company != self.company:
-                frappe.throw(
-                    _(
-                        "Payroll Cost Center must belong to company {0}."
-                    ).format(self.company)
-                )
 
     def set_salary_component_account(
         self,
@@ -130,6 +179,7 @@ class MauritiusPayrollCompanySetup(Document):
 
     @frappe.whitelist()
     def apply_account_mappings(self):
+        self.check_permission("write")
         self.validate_company_accounts()
 
         # Company-level payroll defaults.
@@ -728,6 +778,9 @@ class MauritiusPayrollCompanySetup(Document):
         """
         from frappe.utils import getdate
 
+        self.check_permission("write")
+        self.validate_company_accounts()
+
         check_date = getdate(self.readiness_date)
 
         rule_set = self.get_active_mauritius_rule_set(
@@ -824,6 +877,7 @@ class MauritiusPayrollCompanySetup(Document):
 
     @frappe.whitelist()
     def validate_payroll_setup(self):
+        self.check_permission("read")
         from frappe.utils import getdate
 
         check_date = getdate(self.readiness_date)
