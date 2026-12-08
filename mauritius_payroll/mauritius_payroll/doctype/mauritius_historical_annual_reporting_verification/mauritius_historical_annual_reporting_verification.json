@@ -624,12 +624,6 @@
    "submit": 1,
    "report": 1,
    "print": 1
-  },
-  {
-   "role": "HR User",
-   "read": 1,
-   "write": 1,
-   "create": 1
   }
  ]
 }

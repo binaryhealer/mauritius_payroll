@@ -97,6 +97,12 @@ def validate_mauritius_salary_component(doc, method=None):
 
     validate_roe_classification(doc)
 
+    from mauritius_payroll.payroll.soe_classification import (
+        validate_soe_classification,
+    )
+
+    validate_soe_classification(doc)
+
 
 REVIEW_FIELD = "custom_mauritius_classification_reviewed"
 

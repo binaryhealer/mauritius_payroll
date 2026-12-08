@@ -31,7 +31,16 @@ SNAPSHOT_FIELD = (
     "custom_mauritius_annual_reporting_snapshot"
 )
 
-SNAPSHOT_VERSION = 1
+from mauritius_payroll.payroll.soe_classification import (
+    CLASSIFICATION_FIELD as SOE_CLASSIFICATION_FIELD,
+    REVIEW_FIELD as SOE_REVIEW_FIELD,
+    SOE_CLASSIFICATIONS,
+    ROE_COMPATIBILITY,
+)
+
+SNAPSHOT_VERSION = 2
+
+SUPPORTED_SNAPSHOT_VERSIONS = (1, 2)
 
 
 def is_mauritius_payroll(doc):
@@ -74,6 +83,21 @@ def get_annual_earning_evidence(doc):
                     "custom_mauritius_transport_treatment"
                 ) or ""
             ),
+        })
+
+        evidence.update({
+            "soe_classification": (
+                component.get(SOE_CLASSIFICATION_FIELD)
+                or ""
+            ).strip(),
+            "soe_reviewed": bool(
+                cint(component.get(SOE_REVIEW_FIELD))
+            ),
+            "csg_treatment": (
+                component.get(
+                    "custom_mauritius_csg_treatment"
+                ) or ""
+            ).strip(),
         })
 
         earnings.append(evidence)
@@ -228,11 +252,117 @@ def get_annual_classification_issues(earnings):
     return issues
 
 
+def get_soe_classification_issues(earnings):
+
+    issues = []
+
+    required = {
+        "Basic": "Salary / Wages / Remuneration",
+        "Overtime": "Salary / Wages / Remuneration",
+        "Sales Commission": "Salary / Wages / Remuneration",
+        "Statutory EOY Bonus": "Bonus",
+        "Fringe Benefit": "Fringe Benefit Breakdown",
+        "Arrear": "Arrear Breakdown",
+    }
+
+    for row in earnings:
+
+        if row["statistical_component"]:
+            continue
+
+        name = row["salary_component"]
+        classification = row["soe_classification"]
+
+        def issue(code):
+
+            issues.append({
+                "code": code,
+                "salary_component": name,
+                "severity": "Blocking",
+            })
+
+        if (
+            classification not in SOE_CLASSIFICATIONS
+            or classification == "Manual Review"
+            or row["soe_reviewed"] is not True
+            or row["statutory_reviewed"] is not True
+        ):
+
+            issue("SOE_CLASSIFICATION_REVIEW_REQUIRED")
+
+        if (
+            row["transport_treatment"]
+            and classification != "Transport / Travelling Allowance"
+        ):
+
+            issue("SOE_TRANSPORT_CLASSIFICATION_REVIEW")
+
+        if (
+            row["csg_treatment"] == "Prescribed EOY Bonus"
+            and classification != "Bonus"
+        ):
+
+            issue("SOE_EOY_CLASSIFICATION_REVIEW")
+
+        if (
+            name in required
+            and classification != required[name]
+        ):
+
+            issue("SOE_STANDARD_COMPONENT_CLASSIFICATION")
+
+        if (
+            (name == "Fringe Benefit")
+            != (classification == "Fringe Benefit Breakdown")
+        ):
+
+            issue("SOE_FRINGE_CLASSIFICATION_REVIEW")
+
+        if (
+            (name == "Arrear")
+            != (classification == "Arrear Breakdown")
+        ):
+
+            issue("SOE_ARREAR_CLASSIFICATION_REVIEW")
+
+        if (
+            name == "Arrear"
+            or classification == "Arrear Breakdown"
+        ):
+
+            issue("SOE_ARREAR_BREAKDOWN_REQUIRED")
+
+        if name == "Director's Fees":
+
+            issue("SOE_DIRECTOR_REVIEW_REQUIRED")
+
+        if (
+            row["roe_reviewed"] is True
+            and classification in ROE_COMPATIBILITY
+            and row["roe_classification"]
+                not in ROE_COMPATIBILITY[classification]
+        ):
+
+            issue("SOE_ROE_CLASSIFICATION_MISMATCH")
+
+        if row["amount"] is None:
+
+            issue("SOE_EARNING_AMOUNT_MISSING")
+
+        elif Decimal(row["amount"]) < 0:
+
+            issue("SOE_NEGATIVE_EARNING_REVIEW")
+
+    return issues
+
+
 def build_annual_reporting_snapshot(doc):
 
     earnings = get_annual_earning_evidence(doc)
 
     issues = get_annual_classification_issues(earnings)
+
+    soe_issues = get_soe_classification_issues(earnings)
 
     return {
         "snapshot_version": SNAPSHOT_VERSION,
@@ -247,8 +377,40 @@ def build_annual_reporting_snapshot(doc):
         "loan_benefits": get_loan_evidence(doc),
         "issues": issues,
         "classification_complete": not issues,
+        "soe_issues": soe_issues,
+        "soe_classification_complete": not soe_issues,
         "export_ready": False,
     }
+
+
+def ensure_annual_benefit_child_names(doc):
+
+    from frappe.model.naming import set_new_name
+
+    for fieldname in (
+        "custom_mauritius_fringe_benefit_snapshot",
+        "custom_mauritius_loan_fringe_benefits",
+    ):
+
+        seen = set()
+
+        for row in doc.get(fieldname) or []:
+
+            # Benefit rows may have been regenerated during
+            # validation and may not yet have database names.
+            # Assign the name before freezing annual evidence.
+
+            if not row.name:
+
+                set_new_name(row)
+
+            if not row.name or row.name in seen:
+
+                frappe.throw(
+                    _("Invalid annual benefit child identity.")
+                )
+
+            seen.add(row.name)
 
 
 def capture_annual_reporting_snapshot(doc, method=None):
@@ -280,6 +442,8 @@ def capture_annual_reporting_snapshot(doc, method=None):
         frappe.throw(
             _("An existing annual snapshot cannot be replaced.")
         )
+
+    ensure_annual_benefit_child_names(doc)
 
     doc.set(
         SNAPSHOT_FIELD,
@@ -352,7 +516,13 @@ def get_submitted_annual_reporting_snapshot(slip):
         if not isinstance(snapshot, dict):
             raise ValueError("Invalid snapshot structure")
 
-        if snapshot["snapshot_version"] != SNAPSHOT_VERSION:
+        version = snapshot["snapshot_version"]
+
+        if (
+            type(version) is not int
+            or version not in SUPPORTED_SNAPSHOT_VERSIONS
+        ):
+
             raise ValueError("Unsupported snapshot version")
 
         if snapshot["source"] != "Submitted Salary Slip":
@@ -413,6 +583,56 @@ def get_submitted_annual_reporting_snapshot(slip):
                 "Bus / Public Transport Fare",
             ):
                 raise ValueError("Invalid transport treatment")
+
+        if version == 2:
+
+            for row in snapshot["earnings"]:
+
+                if row["soe_classification"] not in (
+                    "", *SOE_CLASSIFICATIONS
+                ):
+
+                    raise ValueError(
+                        "Invalid frozen SOE classification"
+                    )
+
+                if not isinstance(
+                    row["soe_reviewed"], bool
+                ):
+
+                    raise ValueError(
+                        "Invalid SOE review status"
+                    )
+
+                if row["csg_treatment"] not in (
+                    "",
+                    "Regular Remuneration",
+                    "Prescribed EOY Bonus",
+                ):
+
+                    raise ValueError(
+                        "Invalid frozen CSG treatment"
+                    )
+
+            expected_soe_issues = (
+                get_soe_classification_issues(
+                    snapshot["earnings"]
+                )
+            )
+
+            if snapshot["soe_issues"] != expected_soe_issues:
+
+                raise ValueError(
+                    "SOE classification issues mismatch"
+                )
+
+            if snapshot["soe_classification_complete"] is not (
+                not expected_soe_issues
+            ):
+
+                raise ValueError(
+                    "SOE classification status mismatch"
+                )
 
         frozen = Counter(
             earning_signature(row)

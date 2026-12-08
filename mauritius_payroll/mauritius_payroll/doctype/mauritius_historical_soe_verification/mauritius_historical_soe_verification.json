@@ -1,0 +1,204 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical SOE Verification",
+ "module": "Mauritius Payroll",
+ "engine": "InnoDB",
+ "field_order": [
+  "reference_section",
+  "annual_verification",
+  "employee",
+  "company",
+  "reference_column",
+  "payroll_month",
+  "income_year",
+  "currency",
+  "approved_roe_total",
+  "breakdown_section",
+  "financial_breakdown",
+  "total_soe_emoluments",
+  "reconciliation_status",
+  "reconciliation_messages",
+  "evidence_section",
+  "supporting_document",
+  "verification_notes",
+  "categories_confirmed",
+  "audit_section",
+  "verified_by",
+  "verified_on",
+  "soe_snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "reference_section",
+   "label": "Original Annual Reporting Evidence",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "annual_verification",
+   "label": "Approved Historical ROE Verification",
+   "fieldtype": "Link",
+   "options": "Mauritius Historical Annual Reporting Verification",
+   "reqd": 1,
+   "set_only_once": 1,
+   "no_copy": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "employee",
+   "label": "Employee",
+   "fieldtype": "Link",
+   "options": "Employee",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_column",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "payroll_month",
+   "label": "Payroll Month",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "income_year",
+   "label": "Income Year Ending",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_roe_total",
+   "label": "Approved ROE Total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "breakdown_section",
+   "label": "Detailed SOE Financial Breakdown",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "financial_breakdown",
+   "label": "Financial Breakdown",
+   "fieldtype": "Table",
+   "options": "Mauritius Historical SOE Detail"
+  },
+  {
+   "fieldname": "total_soe_emoluments",
+   "label": "Total SOE Emoluments",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reconciliation_status",
+   "label": "Reconciliation Status",
+   "fieldtype": "Select",
+   "options": "\nIncomplete\nMismatch\nReconciled",
+   "default": "Incomplete",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reconciliation_messages",
+   "label": "Reconciliation Review",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "evidence_section",
+   "label": "Supporting Evidence and Confirmation",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supporting_document",
+   "label": "Supporting SOE Evidence",
+   "fieldtype": "Attach",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verification_notes",
+   "label": "Verification Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "categories_confirmed",
+   "label": "Financial Categories Confirmed",
+   "fieldtype": "Check",
+   "default": "0",
+   "no_copy": 1,
+   "description": "Confirm that the breakdown matches the supporting evidence, including intentional zeros."
+  },
+  {
+   "fieldname": "audit_section",
+   "label": "Approval Information",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "verified_by",
+   "label": "Verified By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "verified_on",
+   "label": "Verified On",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "soe_snapshot",
+   "label": "Frozen SOE Evidence",
+   "fieldtype": "Long Text",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  }
+ ],
+ "autoname": "format:MHSV-{YYYY}-{#####}",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1
+  },
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1
+  }
+ ]
+}

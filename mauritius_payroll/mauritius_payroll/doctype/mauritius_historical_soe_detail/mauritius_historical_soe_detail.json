@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "Mauritius Historical SOE Detail",
+ "module": "Mauritius Payroll",
+ "engine": "InnoDB",
+ "field_order": [
+  "soe_field",
+  "roe_field",
+  "description",
+  "amount"
+ ],
+ "fields": [
+  {
+   "fieldname": "soe_field",
+   "label": "SOE Financial Category",
+   "fieldtype": "Select",
+   "options": "\nsalary_wages_remuneration\nbonuses\nhousing_allowance\nentertainment_allowance\ntransport_allowance\ntravelling_expense_reimbursement\nother_allowances\npersonal_expense_reimbursement\noverseas_passage_benefit\nfringe_benefits\nlump_sum\nretirement_pension_annuity",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "roe_field",
+   "label": "Corresponding ROE Category",
+   "fieldtype": "Select",
+   "options": "\nsalary_wages_allowances_bonus\nentertainment_allowance\ntransport_travelling\nother_expense_reimbursement\ncar_benefit\nhouse_benefit\ntax_benefit\nother_benefit\nlump_sum\nretirement_pension_annuity",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "non_negative": 1,
+   "in_list_view": 1
+  }
+ ],
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": []
+}

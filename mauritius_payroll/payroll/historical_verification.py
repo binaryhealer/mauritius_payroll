@@ -335,6 +335,7 @@ def validate_supporting_evidence(doc, attachment_field="supporting_document"):
         "Mauritius Historical Arrear Verification",
         "Mauritius PAYE Authorisation",
         "Mauritius Historical Annual Reporting Verification",
+        "Mauritius Historical SOE Verification",
     )
 
     if doc.doctype not in allowed_doctypes:

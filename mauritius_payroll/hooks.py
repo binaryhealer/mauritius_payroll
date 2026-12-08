@@ -420,6 +420,8 @@ fixtures = [
                     "Salary Slip-custom_mauritius_mra_reporting_snapshot",
                     "Salary Component-custom_mauritius_roe_classification",
                     "Salary Component-custom_mauritius_roe_reviewed",
+                    "Salary Component-custom_mauritius_soe_classification",
+                    "Salary Component-custom_mauritius_soe_reviewed",
                     "Salary Slip-custom_mauritius_annual_reporting_snapshot",
                     "Salary Slip-custom_mauritius_overtime_request_names",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
