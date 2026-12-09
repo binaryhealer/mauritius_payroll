@@ -83,6 +83,7 @@ class MauritiusPayrollCompanySetup(Document):
                         "root_type",
                         "is_group",
                         "disabled",
+                        "account_currency",
                     ],
                     as_dict=True,
                 )
@@ -103,6 +104,13 @@ class MauritiusPayrollCompanySetup(Document):
                     frappe.throw(
                         _("{0} must be a {1} account.").format(
                             label, root_type
+                        )
+                    )
+
+                if details.account_currency != "MUR":
+                    frappe.throw(
+                        _("{0} must use MUR account currency.").format(
+                            label
                         )
                     )
 
@@ -910,6 +918,21 @@ class MauritiusPayrollCompanySetup(Document):
             self.company,
         )
 
+        account_error = None
+
+        try:
+            self.validate_company_accounts()
+        except frappe.ValidationError as error:
+            account_error = str(error)
+            frappe.clear_messages()
+
+        add_check(
+            "company_account_validation",
+            "Company Account Configuration",
+            not account_error,
+            account_error or "Company ledger accounts and cost center are valid",
+        )
+
         # 1. Payroll Payable
         add_check(
             "payroll_payable",
@@ -999,26 +1022,72 @@ class MauritiusPayrollCompanySetup(Document):
         )
 
         # 6. Company-specific Mauritius Income Tax Slab
-        slab = frappe.db.get_value(
-            "Income Tax Slab",
-            {
-                "company": self.company,
-                "currency": "MUR",
-                "docstatus": 1,
-                "effective_from": ["<=", check_date],
-            },
-            "name",
-            order_by="effective_from desc",
+
+        from mauritius_payroll.payroll.paye_tax_slab import (
+            validate_existing_tax_slab,
         )
+        from mauritius_payroll.payroll.statutory_rules import (
+            get_mauritius_statutory_rule_set,
+        )
+
+        slab = None
+        slab_errors = []
+        rules = None
+
+        if rule_set:
+            rules = get_mauritius_statutory_rule_set(check_date)
+
+        if not rules:
+
+            slab_errors.append(
+                "No applicable Mauritius statutory rules"
+            )
+
+        else:
+
+            candidates = frappe.get_all(
+                "Income Tax Slab",
+                filters={
+                    "company": self.company,
+                    "currency": "MUR",
+                    "docstatus": 1,
+                    "disabled": 0,
+                    "effective_from": [
+                        "between",
+                        [
+                            rules.effective_from,
+                            rules.effective_to,
+                        ],
+                    ],
+                },
+                pluck="name",
+            )
+
+            if len(candidates) != 1:
+
+                slab_errors.append(
+                    "Expected exactly one enabled submitted "
+                    "Income Tax Slab for the statutory period; "
+                    f"found {len(candidates)}"
+                )
+
+            else:
+
+                slab = candidates[0]
+
+                slab_errors.extend(
+                    validate_existing_tax_slab(
+                        frappe.get_doc("Income Tax Slab", slab),
+                        rules,
+                        self.company,
+                    )
+                )
 
         add_check(
             "income_tax_slab",
             "Income Tax Slab",
-            bool(slab),
-            slab or (
-                "No submitted MUR Income Tax Slab found "
-                f"for company {self.company}"
-            ),
+            not slab_errors,
+            "; ".join(slab_errors) if slab_errors else slab,
         )
 
         # 7. Salary Component account mappings
@@ -1132,12 +1201,21 @@ class MauritiusPayrollCompanySetup(Document):
                 component_name,
             )
 
-            row = None
+            matching_rows = [
+                account_row
+                for account_row in component.accounts
+                if account_row.company == self.company
+            ]
 
-            for account_row in component.accounts:
-                if account_row.company == self.company:
-                    row = account_row
-                    break
+            if len(matching_rows) > 1:
+
+                mapping_errors.append(
+                    f"{component_name}: duplicate company mappings"
+                )
+
+                continue
+
+            row = matching_rows[0] if matching_rows else None
 
             if not row:
                 mapping_errors.append(
@@ -1367,6 +1445,7 @@ class MauritiusPayrollCompanySetup(Document):
                     "company",
                     "currency",
                     "effective_from",
+                    "disabled",
                 ],
                 as_dict=True,
             )
@@ -1377,6 +1456,20 @@ class MauritiusPayrollCompanySetup(Document):
                     f"{assignment.income_tax_slab} does not exist"
                 )
                 continue
+
+            if employee_slab.disabled:
+
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab "
+                    f"{assignment.income_tax_slab} is disabled"
+                )
+
+            if not slab_errors and slab and assignment.income_tax_slab != slab:
+
+                salary_structure_errors.append(
+                    f"{employee.name}: Income Tax Slab does not match "
+                    "the applicable company statutory slab"
+                )
 
             if employee_slab.docstatus != 1:
                 salary_structure_errors.append(
