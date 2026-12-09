@@ -560,94 +560,112 @@ class MauritiusPayrollCompanySetup(Document):
         )
 
         if existing:
+
             structure = frappe.get_doc(
                 "Salary Structure",
                 existing,
             )
 
-            basic_row = next(
-                (
-                    row
-                    for row in structure.earnings
-                    if row.salary_component == "Basic"
-                ),
-                None,
-            )
+            issues = []
 
-            if not basic_row:
-                frappe.throw(
-                    _(
-                        "Salary Structure {0} is missing the Basic earning row."
-                    ).format(existing)
+            if structure.company != self.company:
+                issues.append("Incorrect company")
+
+            if structure.docstatus != 1:
+                issues.append("Structure is not submitted")
+
+            if structure.is_active != "Yes":
+                issues.append("Structure is not active")
+
+            if structure.currency != "MUR":
+                issues.append("Currency must be MUR")
+
+            if structure.payroll_frequency != "Monthly":
+                issues.append("Payroll frequency must be Monthly")
+
+            basic_rows = [
+                row
+                for row in structure.earnings
+                if row.salary_component == "Basic"
+            ]
+
+            if len(basic_rows) != 1:
+
+                issues.append(
+                    "Exactly one Basic earning row is required"
                 )
 
-            needs_update = False
+            else:
 
-            bus_fare_row = next(
-                (
-                    row
-                    for row in structure.earnings
-                    if row.salary_component == "Bus Fare"
-                ),
-                None,
-            )
+                basic = basic_rows[0]
 
-            if not bus_fare_row:
-                if structure.docstatus == 1:
-                    frappe.get_doc({
-                        "doctype": "Salary Detail",
-                        "parent": structure.name,
-                        "parenttype": "Salary Structure",
-                        "parentfield": "earnings",
-                        "idx": len(structure.earnings) + 1,
-                        "salary_component": "Bus Fare",
-                        "amount": 0,
-                        "formula": "",
-                        "amount_based_on_formula": 0,
-                        "statistical_component": 0,
-                        "depends_on_payment_days": 0,
-                        "condition": "",
-                    }).insert(ignore_permissions=True)
-                else:
-                    structure.append(
-                        "earnings",
-                        {
-                            "salary_component": "Bus Fare",
-                            "amount": 0,
-                            "formula": "",
-                            "amount_based_on_formula": 0,
-                            "statistical_component": 0,
-                            "depends_on_payment_days": 0,
-                            "condition": "",
-                        },
+                if not basic.amount_based_on_formula:
+                    issues.append(
+                        "Basic must be calculated using a formula"
                     )
-                    needs_update = True
 
-            if not basic_row.amount_based_on_formula:
-                basic_row.amount_based_on_formula = 1
-                needs_update = True
+                normalized_formula = "".join(
+                    (basic.formula or "").split()
+                )
 
-            if basic_row.formula != "base * 1":
-                basic_row.formula = "base * 1"
-                needs_update = True
+                if normalized_formula not in (
+                    "base",
+                    "base*1",
+                    "1*base",
+                ):
 
-            if not basic_row.depends_on_payment_days:
-                basic_row.depends_on_payment_days = 1
-                needs_update = True
-
-            if needs_update:
-                if structure.docstatus == 1:
-                    frappe.db.set_value(
-                        "Salary Detail",
-                        basic_row.name,
-                        {
-                            "amount_based_on_formula": 1,
-                            "formula": "base * 1",
-                            "depends_on_payment_days": 1,
-                        },
+                    issues.append(
+                        "Basic formula differs from the "
+                        "standard base formula"
                     )
-                else:
-                    structure.save(ignore_permissions=True)
+
+                if not basic.depends_on_payment_days:
+                    issues.append(
+                        "Basic must depend on payment days"
+                    )
+
+                if basic.statistical_component:
+                    issues.append(
+                        "Basic cannot be a statistical component"
+                    )
+
+                if (basic.condition or "").strip():
+                    issues.append(
+                        "Basic has a conditional formula"
+                    )
+
+            bus_fare_rows = [
+                row
+                for row in structure.earnings
+                if row.salary_component == "Bus Fare"
+            ]
+
+            if len(bus_fare_rows) != 1:
+                issues.append(
+                    "Exactly one Bus Fare earning row is required"
+                )
+
+            paye_rows = [
+                row
+                for row in structure.deductions
+                if row.salary_component == "PAYE"
+            ]
+
+            if len(paye_rows) != 1:
+                issues.append(
+                    "Exactly one PAYE deduction row is required"
+                )
+
+            if issues:
+
+                frappe.throw(
+                    "Existing Salary Structure requires review: "
+                    + structure.name
+                    + ". "
+                    + "; ".join(issues)
+                    + ". Company Setup will not modify "
+                      "a submitted Salary Structure automatically."
+                )
 
             return {
                 "salary_structure": existing,
