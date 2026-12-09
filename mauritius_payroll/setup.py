@@ -246,7 +246,50 @@ STANDARD_SALARY_COMPONENT_DEFAULTS = {
 }
 
 
-def ensure_standard_salary_component_defaults():
+def validate_shared_component_defaults(doc, values):
+
+    from frappe.utils import cint
+
+    differences = []
+
+    for fieldname, expected in values.items():
+
+        actual = doc.get(fieldname)
+
+        field = doc.meta.get_field(fieldname)
+
+        if field and field.fieldtype == "Check":
+
+            matches = cint(actual) == cint(expected)
+
+        elif expected == "":
+
+            matches = actual in ("", None)
+
+        else:
+
+            matches = actual == expected
+
+        if not matches:
+
+            differences.append(
+                f"{fieldname}: existing={actual!r}, "
+                f"expected={expected!r}"
+            )
+
+    if differences:
+
+        frappe.throw(
+            "Shared Salary Component requires administrator review: "
+            + doc.name
+            + ". "
+            + "; ".join(differences)
+            + ". Company Setup will not overwrite "
+              "existing shared statutory settings."
+        )
+
+
+def ensure_standard_salary_component_defaults(preserve_existing=False):
     """
     Apply Mauritius statutory treatment flags to standard ERPNext
     Salary Components without changing their company account mappings.
@@ -257,6 +300,10 @@ def ensure_standard_salary_component_defaults():
             continue
 
         doc = frappe.get_doc("Salary Component", component_name)
+
+        if preserve_existing:
+            validate_shared_component_defaults(doc, values)
+            continue
 
         changed = False
 
@@ -270,7 +317,7 @@ def ensure_standard_salary_component_defaults():
 
 
 
-def ensure_statutory_salary_components():
+def ensure_statutory_salary_components(preserve_existing=False):
     """Create or update Mauritius statutory Salary Components.
 
     Existing company-specific account mappings are intentionally preserved.
@@ -278,6 +325,10 @@ def ensure_statutory_salary_components():
     for component_name, values in STATUTORY_SALARY_COMPONENTS.items():
         if frappe.db.exists("Salary Component", component_name):
             doc = frappe.get_doc("Salary Component", component_name)
+
+            if preserve_existing:
+                validate_shared_component_defaults(doc, values)
+                continue
 
             changed = False
 

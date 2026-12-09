@@ -824,14 +824,14 @@ class MauritiusPayrollCompanySetup(Document):
             ensure_statutory_salary_components,
         )
 
-        ensure_statutory_salary_components()
-        ensure_standard_salary_component_defaults()
+        ensure_statutory_salary_components(preserve_existing=True)
+        ensure_standard_salary_component_defaults(preserve_existing=True)
 
         from mauritius_payroll.payroll.edf import (
             ensure_mauritius_edf_setup,
         )
 
-        ensure_mauritius_edf_setup()
+        ensure_mauritius_edf_setup(preserve_existing=True)
 
         salary_structure_result = (
             self.ensure_company_salary_structure(

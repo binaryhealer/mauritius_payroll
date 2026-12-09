@@ -34,7 +34,7 @@ MEDICAL_DEPENDENTS = [
 ]
 
 
-def ensure_mauritius_edf_setup():
+def ensure_mauritius_edf_setup(preserve_existing=False):
     """
     Ensure Mauritius EDF categories and subcategories exist.
     """
@@ -79,9 +79,24 @@ def ensure_mauritius_edf_setup():
                 "Employee Tax Exemption Category",
                 category_name,
             )
-            category.max_amount = values["max_amount"]
-            category.is_active = 1
-            category.save(ignore_permissions=True)
+            if preserve_existing:
+
+                if (
+                    category.max_amount != values["max_amount"]
+                    or not category.is_active
+                ):
+                    frappe.throw(
+                        "Shared EDF category requires administrator review: "
+                        + category.name
+                        + ". Company Setup will not overwrite "
+                          "existing EDF limits or status."
+                    )
+
+            else:
+
+                category.max_amount = values["max_amount"]
+                category.is_active = 1
+                category.save(ignore_permissions=True)
         else:
             category = frappe.get_doc({
                 "doctype": "Employee Tax Exemption Category",
@@ -100,10 +115,27 @@ def ensure_mauritius_edf_setup():
                     "Employee Tax Exemption Sub Category",
                     subcategory_name,
                 )
-                subcategory.exemption_category = category_name
-                subcategory.max_amount = max_amount
-                subcategory.is_active = 1
-                subcategory.save(ignore_permissions=True)
+                if preserve_existing:
+
+                    if (
+                        subcategory.exemption_category != category_name
+                        or subcategory.max_amount != max_amount
+                        or not subcategory.is_active
+                    ):
+                        frappe.throw(
+                            "Shared EDF subcategory requires "
+                            "administrator review: "
+                            + subcategory.name
+                            + ". Company Setup will not overwrite "
+                              "existing EDF configuration."
+                        )
+
+                else:
+
+                    subcategory.exemption_category = category_name
+                    subcategory.max_amount = max_amount
+                    subcategory.is_active = 1
+                    subcategory.save(ignore_permissions=True)
             else:
                 subcategory = frappe.get_doc({
                     "doctype": "Employee Tax Exemption Sub Category",
