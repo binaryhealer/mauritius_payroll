@@ -432,49 +432,34 @@ class MauritiusPayrollCompanySetup(Document):
             "created": True,
         }
 
-    def get_existing_mauritius_salary_structure(
-        self,
-    ):
+    def get_existing_mauritius_salary_structure(self):
         """
-        Find a submitted active monthly MUR Salary Structure for the company
-        that contains Basic and PAYE in the expected sections.
+        Select an existing monthly structure without silently
+        choosing between multiple company configurations.
         """
+
         candidates = frappe.get_all(
             "Salary Structure",
             filters={
                 "company": self.company,
-                "currency": "MUR",
                 "payroll_frequency": "Monthly",
+                "docstatus": ["!=", 2],
                 "is_active": "Yes",
-                "docstatus": 1,
             },
             pluck="name",
-            order_by="modified desc",
+            order_by="name asc",
         )
 
-        for structure_name in candidates:
-            structure = frappe.get_doc(
-                "Salary Structure",
-                structure_name,
+        if len(candidates) > 1:
+            frappe.throw(
+                "Multiple active monthly Salary Structures "
+                "exist for this company: "
+                + ", ".join(candidates)
+                + ". Review the company structures before "
+                  "automatic provisioning. No structure was selected."
             )
 
-            earning_components = {
-                row.salary_component
-                for row in structure.earnings
-            }
-
-            deduction_components = {
-                row.salary_component
-                for row in structure.deductions
-            }
-
-            if (
-                "Basic" in earning_components
-                and "PAYE" in deduction_components
-            ):
-                return structure.name
-
-        return None
+        return candidates[0] if candidates else None
 
     def ensure_leave_encashment_setup(self):
         """
@@ -577,6 +562,100 @@ class MauritiusPayrollCompanySetup(Document):
             ) <= 0
         ]
 
+    def get_salary_structure_validation_issues(self, structure):
+        issues = []
+
+        if structure.company != self.company:
+            issues.append("Incorrect company")
+
+        if structure.docstatus != 1:
+            issues.append("Structure is not submitted")
+
+        if structure.is_active != "Yes":
+            issues.append("Structure is not active")
+
+        if structure.currency != "MUR":
+            issues.append("Currency must be MUR")
+
+        if structure.payroll_frequency != "Monthly":
+            issues.append("Payroll frequency must be Monthly")
+
+        basic_rows = [
+            row
+            for row in structure.earnings
+            if row.salary_component == "Basic"
+        ]
+
+        if len(basic_rows) != 1:
+
+            issues.append(
+                "Exactly one Basic earning row is required"
+            )
+
+        else:
+
+            basic = basic_rows[0]
+
+            if not basic.amount_based_on_formula:
+                issues.append(
+                    "Basic must be calculated using a formula"
+                )
+
+            normalized_formula = "".join(
+                (basic.formula or "").split()
+            )
+
+            if normalized_formula not in (
+                "base",
+                "base*1",
+                "1*base",
+            ):
+
+                issues.append(
+                    "Basic formula differs from the "
+                    "standard base formula"
+                )
+
+            if not basic.depends_on_payment_days:
+                issues.append(
+                    "Basic must depend on payment days"
+                )
+
+            if basic.statistical_component:
+                issues.append(
+                    "Basic cannot be a statistical component"
+                )
+
+            if (basic.condition or "").strip():
+                issues.append(
+                    "Basic has a conditional formula"
+                )
+
+        bus_fare_rows = [
+            row
+            for row in structure.earnings
+            if row.salary_component == "Bus Fare"
+        ]
+
+        if len(bus_fare_rows) != 1:
+            issues.append(
+                "Exactly one Bus Fare earning row is required"
+            )
+
+        paye_rows = [
+            row
+            for row in structure.deductions
+            if row.salary_component == "PAYE"
+        ]
+
+        if len(paye_rows) != 1:
+            issues.append(
+                "Exactly one PAYE deduction row is required"
+            )
+
+
+        return issues
+
     def ensure_company_salary_structure(
         self,
         rule_set,
@@ -593,95 +672,7 @@ class MauritiusPayrollCompanySetup(Document):
                 existing,
             )
 
-            issues = []
-
-            if structure.company != self.company:
-                issues.append("Incorrect company")
-
-            if structure.docstatus != 1:
-                issues.append("Structure is not submitted")
-
-            if structure.is_active != "Yes":
-                issues.append("Structure is not active")
-
-            if structure.currency != "MUR":
-                issues.append("Currency must be MUR")
-
-            if structure.payroll_frequency != "Monthly":
-                issues.append("Payroll frequency must be Monthly")
-
-            basic_rows = [
-                row
-                for row in structure.earnings
-                if row.salary_component == "Basic"
-            ]
-
-            if len(basic_rows) != 1:
-
-                issues.append(
-                    "Exactly one Basic earning row is required"
-                )
-
-            else:
-
-                basic = basic_rows[0]
-
-                if not basic.amount_based_on_formula:
-                    issues.append(
-                        "Basic must be calculated using a formula"
-                    )
-
-                normalized_formula = "".join(
-                    (basic.formula or "").split()
-                )
-
-                if normalized_formula not in (
-                    "base",
-                    "base*1",
-                    "1*base",
-                ):
-
-                    issues.append(
-                        "Basic formula differs from the "
-                        "standard base formula"
-                    )
-
-                if not basic.depends_on_payment_days:
-                    issues.append(
-                        "Basic must depend on payment days"
-                    )
-
-                if basic.statistical_component:
-                    issues.append(
-                        "Basic cannot be a statistical component"
-                    )
-
-                if (basic.condition or "").strip():
-                    issues.append(
-                        "Basic has a conditional formula"
-                    )
-
-            bus_fare_rows = [
-                row
-                for row in structure.earnings
-                if row.salary_component == "Bus Fare"
-            ]
-
-            if len(bus_fare_rows) != 1:
-                issues.append(
-                    "Exactly one Bus Fare earning row is required"
-                )
-
-            paye_rows = [
-                row
-                for row in structure.deductions
-                if row.salary_component == "PAYE"
-            ]
-
-            if len(paye_rows) != 1:
-                issues.append(
-                    "Exactly one PAYE deduction row is required"
-                )
+            issues = self.get_salary_structure_validation_issues(structure)
 
             if issues:
 
@@ -1035,7 +1026,23 @@ class MauritiusPayrollCompanySetup(Document):
         rules = None
 
         if rule_set:
-            rules = get_mauritius_statutory_rule_set(check_date)
+
+            try:
+                rules = get_mauritius_statutory_rule_set(
+                    check_date
+                )
+
+            except frappe.ValidationError as error:
+
+                slab_errors.append(str(error))
+                frappe.clear_messages()
+
+                for row in checks:
+
+                    if row["key"] == "statutory_rule_set":
+
+                        row["passed"] = False
+                        row["detail"] = str(error)
 
         if not rules:
 
@@ -1088,6 +1095,45 @@ class MauritiusPayrollCompanySetup(Document):
             "Income Tax Slab",
             not slab_errors,
             "; ".join(slab_errors) if slab_errors else slab,
+        )
+
+        structure_errors = []
+        structure_name = None
+
+        try:
+
+            structure_name = (
+                self.get_existing_mauritius_salary_structure()
+            )
+
+            if not structure_name:
+
+                structure_errors.append(
+                    "No active monthly Salary Structure configured"
+                )
+
+            else:
+
+                structure_errors.extend(
+                    self.get_salary_structure_validation_issues(
+                        frappe.get_doc(
+                            "Salary Structure",
+                            structure_name,
+                        )
+                    )
+                )
+
+        except frappe.ValidationError as error:
+
+            structure_errors.append(str(error))
+            frappe.clear_messages()
+
+        add_check(
+            "core_salary_structure",
+            "Core Salary Structure",
+            not structure_errors,
+            "; ".join(structure_errors)
+            if structure_errors else structure_name,
         )
 
         # 7. Salary Component account mappings
@@ -1271,6 +1317,17 @@ class MauritiusPayrollCompanySetup(Document):
                 or getdate(employee.relieving_date) >= check_date
             )
         ]
+
+        add_check(
+            "payroll_employees",
+            "Payroll Employees",
+            bool(payroll_employees),
+            (
+                f"{len(payroll_employees)} eligible employee(s)"
+                if payroll_employees
+                else "No eligible payroll employees configured"
+            ),
+        )
 
         # Holiday List Assignment
         holiday_errors = []
@@ -1535,14 +1592,155 @@ class MauritiusPayrollCompanySetup(Document):
             ),
         )
 
+        leave_issues = []
+        leave_warnings = []
+
+        try:
+
+            leave_result = (
+                self.ensure_leave_encashment_setup()
+            )
+
+            for name in leave_result[
+                "leave_types_requiring_review"
+            ]:
+
+                leave_warnings.append(
+                    f"Leave Type {name}: earning component missing"
+                )
+
+        except frappe.ValidationError as error:
+
+            leave_issues.append(str(error))
+            frappe.clear_messages()
+
+        add_check(
+            "leave_encashment_component",
+            "Leave Encashment Component",
+            not leave_issues,
+            (
+                "; ".join(leave_issues)
+                if leave_issues
+                else "Standard component configuration valid"
+            ),
+        )
+
+        for row in (
+            self.get_leave_encashment_assignments_requiring_review()
+        ):
+
+            leave_warnings.append(
+                f"{row['employee']}: assignment "
+                f"{row['salary_structure_assignment']} "
+                "has no positive leave encashment rate"
+            )
+
         passed_count = sum(
             1 for row in checks
             if row["passed"]
         )
 
+        from mauritius_payroll.payroll import (
+            mra_roe_schema,
+            mra_paco_schema,
+        )
+
+        from mauritius_payroll.payroll.mra_roe_master_data import (
+            EMPLOYER_FIELD_MAPPING,
+        )
+
+        employer_values = {
+            field: self.get(source_field)
+            for field, source_field
+            in EMPLOYER_FIELD_MAPPING.items()
+        }
+
+        employer_values["employer_name"] = (
+            company.company_name
+        )
+
+        income_year = (
+            check_date.year + 1
+            if check_date.month >= 7
+            else check_date.year
+        )
+
+        roe_values = {
+            **employer_values,
+            "income_year": str(income_year),
+            "total_paye": None,
+        }
+
+        paco_values = {
+            **employer_values,
+            "tax_period": check_date.strftime("%y%m"),
+        }
+
+        roe_issues = [
+            issue
+            for issue in mra_roe_schema.validate_employer(
+                roe_values
+            )
+            if issue.get("field") != "total_paye"
+        ]
+
+        paco_issues = list(
+            mra_paco_schema.validate_employer(paco_values)
+        )
+
+        reporting = {
+            "ready": not roe_issues and not paco_issues,
+            "roe_ready": not roe_issues,
+            "paco_ready": not paco_issues,
+            "roe_issues": roe_issues,
+            "paco_issues": paco_issues,
+            "identity_independently_verified": False,
+            "export_ready": False,
+        }
+
+        employee_keys = {
+            "payroll_employees",
+            "employee_holiday_lists",
+            "employee_salary_structures",
+        }
+
+        def summarize(rows):
+
+            count = sum(
+                bool(row["passed"])
+                for row in rows
+            )
+
+            return {
+                "ready": bool(rows) and count == len(rows),
+                "passed": count,
+                "total": len(rows),
+                "checks": rows,
+            }
+
+        core = summarize([
+            row for row in checks
+            if row["key"] not in employee_keys
+        ])
+
+        employees = summarize([
+            row for row in checks
+            if row["key"] in employee_keys
+        ])
+
+        employees["employee_count"] = len(payroll_employees)
+
         return {
             "company": self.company,
             "readiness_date": str(check_date),
+            "core_readiness": core,
+            "employee_readiness": employees,
+            "reporting_readiness": reporting,
+            "leave_encashment_warnings": leave_warnings,
+            "payroll_processing_ready": (
+                core["ready"] and employees["ready"]
+            ),
+            "statutory_export_ready": False,
             "ready": passed_count == len(checks),
             "passed": passed_count,
             "total": len(checks),
