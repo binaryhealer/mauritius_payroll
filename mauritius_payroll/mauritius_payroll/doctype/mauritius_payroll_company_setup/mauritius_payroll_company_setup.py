@@ -157,14 +157,31 @@ class MauritiusPayrollCompanySetup(Document):
             component_name,
         )
 
-        row = None
+        matching_rows = [
+            row for row in doc.accounts
+            if row.company == self.company
+        ]
 
-        for account_row in doc.accounts:
-            if account_row.company == self.company:
-                row = account_row
-                break
+        if len(matching_rows) > 1:
+            frappe.throw(
+                _(
+                    "Salary Component {0} has duplicate "
+                    "account mappings for company {1}."
+                ).format(component_name, self.company)
+            )
 
-        if not row:
+        if matching_rows:
+            row = matching_rows[0]
+
+            if (
+                (row.account or "") == (account or "")
+                and
+                (row.liability_account or "")
+                == (liability_account or "")
+            ):
+                return False
+
+        else:
             row = doc.append(
                 "accounts",
                 {
@@ -176,6 +193,8 @@ class MauritiusPayrollCompanySetup(Document):
         row.liability_account = liability_account
 
         doc.save(ignore_permissions=True)
+
+        return True
 
     @frappe.whitelist()
     def apply_account_mappings(self):
