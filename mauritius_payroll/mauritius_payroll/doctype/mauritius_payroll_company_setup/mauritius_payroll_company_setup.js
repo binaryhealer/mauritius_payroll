@@ -57,6 +57,19 @@ frappe.ui.form.on("Mauritius Payroll Company Setup", {
             }
         }));
 
+        frm.set_query(
+            "default_payroll_salary_structure",
+            () => ({
+                filters: {
+                    company: frm.doc.company || "",
+                    currency: "MUR",
+                    payroll_frequency: "Monthly",
+                    is_active: "Yes",
+                    docstatus: 1
+                }
+            })
+        );
+
         frm.set_query("company", () => ({
             filters: {
                 country: "Mauritius",

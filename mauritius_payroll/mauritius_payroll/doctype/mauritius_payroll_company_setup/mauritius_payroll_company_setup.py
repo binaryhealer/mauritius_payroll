@@ -12,6 +12,9 @@ class MauritiusPayrollCompanySetup(Document):
     def validate(self):
         self.validate_company_accounts()
 
+        if self.get("default_payroll_salary_structure"):
+            self.get_existing_mauritius_salary_structure()
+
     def validate_company_accounts(self):
 
         company = frappe.db.get_value(
@@ -438,6 +441,43 @@ class MauritiusPayrollCompanySetup(Document):
         choosing between multiple company configurations.
         """
 
+        selected = self.get(
+            "default_payroll_salary_structure"
+        )
+
+        if selected:
+
+            if not frappe.db.exists(
+                "Salary Structure", selected
+            ):
+
+                frappe.throw(
+                    "Selected default Salary Structure "
+                    "does not exist."
+                )
+
+            structure = frappe.get_doc(
+                "Salary Structure", selected
+            )
+
+            structure.check_permission("read")
+
+            issues = (
+                self.get_salary_structure_validation_issues(
+                    structure
+                )
+            )
+
+            if issues:
+
+                frappe.throw(
+                    "Selected default Salary Structure "
+                    "requires review: "
+                    + "; ".join(issues)
+                )
+
+            return structure.name
+
         candidates = frappe.get_all(
             "Salary Structure",
             filters={
@@ -455,8 +495,8 @@ class MauritiusPayrollCompanySetup(Document):
                 "Multiple active monthly Salary Structures "
                 "exist for this company: "
                 + ", ".join(candidates)
-                + ". Review the company structures before "
-                  "automatic provisioning. No structure was selected."
+                + ". Select a Default Payroll Salary Structure "
+                  "in Company Setup before automatic provisioning."
             )
 
         return candidates[0] if candidates else None

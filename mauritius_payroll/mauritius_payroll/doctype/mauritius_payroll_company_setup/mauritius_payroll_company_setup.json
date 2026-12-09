@@ -9,6 +9,7 @@
   "cost_center",
   "payroll_payable_account",
   "readiness_date",
+  "default_payroll_salary_structure",
   "employee_deduction_section",
   "paye_payable_account",
   "csg_payable_account",
@@ -262,6 +263,14 @@
    "label": "Reporting Email",
    "fieldtype": "Data",
    "options": "Email"
+  },
+  {
+   "fieldname": "default_payroll_salary_structure",
+   "fieldtype": "Link",
+   "label": "Default Payroll Salary Structure",
+   "options": "Salary Structure",
+   "description": "Optional when only one valid monthly structure exists. Select a default when the company uses multiple monthly Salary Structures. Employee assignments remain independent.",
+   "reqd": 0
   }
  ],
  "index_web_pages_for_search": 1,
