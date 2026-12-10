@@ -59,6 +59,14 @@ def validate_salary_structure(doc, method=None):
         "Salary Structure",
     )
 
+    if is_mauritius_company(doc.company):
+
+        from mauritius_payroll.payroll.contractual_basic import (
+            validate_contractual_basic_structure,
+        )
+
+        validate_contractual_basic_structure(doc)
+
 
 def validate_linked_salary_structure(doc):
 
@@ -92,6 +100,17 @@ def validate_linked_salary_structure(doc):
         doc.company,
         structure.payroll_frequency,
         "Linked Salary Structure",
+    )
+
+    from mauritius_payroll.payroll.contractual_basic import (
+        validate_contractual_basic_structure,
+    )
+
+    validate_contractual_basic_structure(
+        frappe.get_doc(
+            "Salary Structure",
+            doc.salary_structure,
+        )
     )
 
     return structure

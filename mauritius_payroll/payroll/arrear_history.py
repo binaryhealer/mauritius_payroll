@@ -67,7 +67,12 @@ def get_historical_salary_assignment(employee, company, month):
             "docstatus": 1,
             "from_date": ["<=", month_end],
         },
-        fields=["name", "from_date", "base"],
+        fields=[
+            "name",
+            "from_date",
+            "base",
+            "salary_structure",
+        ],
         order_by="from_date desc",
         limit_page_length=2,
     )
@@ -90,6 +95,15 @@ def get_historical_salary_assignment(employee, company, month):
             _("Salary changed during the month {0}. Manual review required.")
             .format(month)
         )
+
+    from mauritius_payroll.payroll.contractual_basic import (
+        validate_historical_assignment_basic,
+    )
+
+    validate_historical_assignment_basic(
+        assignment,
+        company,
+    )
 
     return assignment
 

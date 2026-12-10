@@ -4,6 +4,65 @@ from math import ceil
 
 class MauritiusSalarySlipExtension:
 
+    def check_sal_struct(self):
+
+        from mauritius_payroll.payroll.payroll_frequency import (
+            is_mauritius_company,
+        )
+
+        if not is_mauritius_company(self.company):
+            return super().check_sal_struct()
+
+        from mauritius_payroll.payroll.assignment_resolver import (
+            resolve_current_assignment,
+        )
+
+        assignment = resolve_current_assignment(self)
+
+        self.salary_structure = assignment.salary_structure
+
+        return self.salary_structure
+
+    def set_salary_structure_assignment(self):
+
+        from mauritius_payroll.payroll.payroll_frequency import (
+            is_mauritius_company,
+        )
+
+        if not is_mauritius_company(self.company):
+            return super().set_salary_structure_assignment()
+
+        from mauritius_payroll.payroll.assignment_resolver import (
+            resolve_current_assignment,
+        )
+
+        assignment = resolve_current_assignment(self)
+
+        if self.salary_structure != assignment.salary_structure:
+
+            frappe.throw(
+                "Salary Slip structure does not match "
+                "the effective Salary Structure Assignment."
+            )
+
+        previous = getattr(
+            self,
+            "_salary_structure_assignment",
+            None,
+        )
+
+        if not previous or previous != assignment:
+
+            self._ssa_doc = None
+
+            self.__dict__.pop(
+                "_evaluated_components",
+                None,
+            )
+
+        self._salary_structure_assignment = assignment
+
+
     def check_existing(self):
 
         super().check_existing()

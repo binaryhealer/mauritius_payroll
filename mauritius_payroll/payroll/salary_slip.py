@@ -727,24 +727,21 @@ def apply_mauritius_nsf(salary_slip):
 
 
 def get_mauritius_prgf_monthly_basic_salary(salary_slip):
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": salary_slip.employee,
-            "docstatus": 1,
-            "from_date": ["<=", salary_slip.end_date],
-        },
-        fields=["base"],
-        order_by="from_date desc",
-        limit=1,
+
+    from mauritius_payroll.payroll.assignment_resolver import (
+        resolve_current_assignment,
     )
 
-    if not assignments:
+    assignment = resolve_current_assignment(salary_slip)
+
+    if not assignment:
+
         frappe.throw(
-            "A submitted Salary Structure Assignment is required to determine Mauritius PRGF eligibility."
+            "A submitted Salary Structure Assignment "
+            "is required for Mauritius PRGF."
         )
 
-    return flt(assignments[0].base)
+    return flt(assignment.base)
 
 
 def is_mauritius_prgf_eligible(salary_slip):
@@ -929,29 +926,19 @@ def apply_mauritius_hrdc_levy(salary_slip):
 
 
 def get_mauritius_fringe_benefit_assignment(salary_slip):
-    """
-    Return the latest submitted Salary Structure Assignment
-    effective for the Salary Slip.
-    """
 
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": salary_slip.employee,
-            "docstatus": 1,
-            "from_date": ["<=", salary_slip.end_date],
-        },
-        fields=["name"],
-        order_by="from_date desc",
-        limit=1,
+    from mauritius_payroll.payroll.assignment_resolver import (
+        resolve_current_assignment,
     )
 
-    if not assignments:
+    assignment = resolve_current_assignment(salary_slip)
+
+    if not assignment:
         return None
 
     return frappe.get_doc(
         "Salary Structure Assignment",
-        assignments[0].name,
+        assignment.name,
     )
 
 
@@ -1887,34 +1874,21 @@ def release_mauritius_overtime_requests(
 
 
 def get_mauritius_overtime_assignment(salary_slip):
-    """
-    Return the latest submitted Salary Structure Assignment
-    effective for the Salary Slip, including overtime category.
-    """
 
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": salary_slip.employee,
-            "docstatus": 1,
-            "from_date": ["<=", salary_slip.end_date],
-        },
-        fields=[
-            "name",
-            "base",
-            "custom_mauritius_overtime_category",
-        ],
-        order_by="from_date desc",
-        limit=1,
+    from mauritius_payroll.payroll.assignment_resolver import (
+        resolve_current_assignment,
     )
 
-    if not assignments:
+    assignment = resolve_current_assignment(salary_slip)
+
+    if not assignment:
+
         frappe.throw(
-            "A submitted Salary Structure Assignment is required "
-            "to calculate Mauritius overtime."
+            "A submitted Salary Structure Assignment "
+            "is required for Mauritius overtime."
         )
 
-    return assignments[0]
+    return assignment
 
 
 def apply_mauritius_overtime(salary_slip):
@@ -2240,35 +2214,21 @@ def get_mauritius_transport_allowance_total(salary_slip):
 
 
 def get_mauritius_transport_assignment(salary_slip):
-    """
-    Return the latest submitted Salary Structure Assignment
-    effective for the Salary Slip.
-    """
 
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": salary_slip.employee,
-            "docstatus": 1,
-            "from_date": ["<=", salary_slip.end_date],
-        },
-        fields=[
-            "name",
-            "base",
-            "custom_mauritius_private_car_transport_eligible",
-            "custom_mauritius_private_car_registration",
-        ],
-        order_by="from_date desc",
-        limit=1,
+    from mauritius_payroll.payroll.assignment_resolver import (
+        resolve_current_assignment,
     )
 
-    if not assignments:
+    assignment = resolve_current_assignment(salary_slip)
+
+    if not assignment:
+
         frappe.throw(
-            "A submitted Salary Structure Assignment is required "
-            "to determine Mauritius transport allowance treatment."
+            "A submitted Salary Structure Assignment "
+            "is required for Mauritius transport."
         )
 
-    return assignments[0]
+    return assignment
 
 
 def apply_mauritius_transport_allowance(salary_slip):

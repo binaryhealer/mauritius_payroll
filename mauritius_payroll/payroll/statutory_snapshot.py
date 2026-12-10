@@ -194,32 +194,16 @@ def get_statutory_eligibility(salary_slip, bases):
 
 def get_contractual_salary_information(salary_slip):
 
-    assignments = frappe.get_all(
-        "Salary Structure Assignment",
-        filters={
-            "employee": salary_slip.employee,
-            "company": salary_slip.company,
-            "docstatus": 1,
-            "from_date": ["<=", salary_slip.end_date],
-        },
-        fields=["name", "from_date", "base", "salary_structure"],
-        order_by="from_date desc",
-        limit_page_length=2,
+    from mauritius_payroll.payroll.assignment_resolver import (
+        resolve_current_assignment,
     )
 
-    if not assignments:
+    assignment = resolve_current_assignment(salary_slip)
+
+    if not assignment:
+
         frappe.throw(
             _("Salary Structure Assignment is required.")
-        )
-
-    assignment = assignments[0]
-
-    if (
-        len(assignments) > 1
-        and assignment.from_date == assignments[1].from_date
-    ):
-        frappe.throw(
-            _("Conflicting Salary Structure Assignments.")
         )
 
     from mauritius_payroll.payroll.director_salary_structure import (
