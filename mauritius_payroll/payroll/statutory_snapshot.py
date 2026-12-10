@@ -437,8 +437,11 @@ def capture_statutory_snapshot(salary_slip):
     if country != "Mauritius":
         return
 
-    if salary_slip.payroll_frequency != "Monthly":
-        return
+    from mauritius_payroll.payroll.payroll_frequency import (
+        validate_salary_slip_frequency,
+    )
+
+    validate_salary_slip_frequency(salary_slip)
 
     snapshot = build_statutory_snapshot(salary_slip)
 
@@ -480,8 +483,11 @@ def validate_statutory_snapshot_submission(doc, method=None):
     if country != "Mauritius":
         return
 
-    if doc.payroll_frequency != "Monthly":
-        return
+    from mauritius_payroll.payroll.payroll_frequency import (
+        validate_salary_slip_frequency,
+    )
+
+    validate_salary_slip_frequency(doc)
 
     raw = doc.get(SNAPSHOT_FIELD)
 

@@ -1049,3 +1049,113 @@ del _annual_source_protection_handler
 del _doctype
 del _event
 del _existing
+
+
+# MAURITIUS MONTHLY PAYROLL ENFORCEMENT
+
+_frequency_handlers = (
+    (
+        "Salary Structure",
+        "validate",
+        "validate_salary_structure",
+    ),
+    (
+        "Salary Structure",
+        "before_submit",
+        "validate_salary_structure",
+    ),
+    (
+        "Salary Structure Assignment",
+        "before_validate",
+        "validate_salary_structure_assignment",
+    ),
+    (
+        "Salary Structure Assignment",
+        "before_submit",
+        "validate_salary_structure_assignment",
+    ),
+    (
+        "Payroll Entry",
+        "validate",
+        "validate_payroll_entry",
+    ),
+    (
+        "Payroll Entry",
+        "before_submit",
+        "validate_payroll_entry",
+    ),
+    (
+        "Salary Slip",
+        "before_validate",
+        "prepare_salary_slip_frequency",
+    ),
+    (
+        "Salary Slip",
+        "validate",
+        "validate_salary_slip_frequency",
+    ),
+    (
+        "Salary Slip",
+        "before_submit",
+        "validate_salary_slip_frequency",
+    ),
+)
+
+for _doctype, _event, _function in _frequency_handlers:
+
+    _handler = (
+        "mauritius_payroll.payroll.payroll_frequency."
+        + _function
+    )
+
+    _events = doc_events.setdefault(_doctype, {})
+    _existing = _events.get(_event, [])
+
+    if isinstance(_existing, str):
+        _existing = [_existing]
+    else:
+        _existing = list(_existing or [])
+
+    if _handler not in _existing:
+        _existing.insert(0, _handler)
+
+    _events[_event] = _existing
+
+del _frequency_handlers
+del _doctype
+del _event
+del _function
+del _handler
+del _events
+del _existing
+
+
+# MAURITIUS PAYROLL ENTRY GENERATION SAFEGUARD
+
+_payroll_entry_extension = (
+    "mauritius_payroll.payroll.payroll_entry_extension."
+    "MauritiusPayrollEntryExtension"
+)
+
+_payroll_entry_extensions = extend_doctype_class.get(
+    "Payroll Entry", []
+)
+
+if isinstance(_payroll_entry_extensions, str):
+    _payroll_entry_extensions = [_payroll_entry_extensions]
+else:
+    _payroll_entry_extensions = list(
+        _payroll_entry_extensions or []
+    )
+
+if _payroll_entry_extension not in _payroll_entry_extensions:
+    _payroll_entry_extensions.append(
+        _payroll_entry_extension
+    )
+
+extend_doctype_class["Payroll Entry"] = (
+    _payroll_entry_extensions
+)
+
+del _payroll_entry_extension
+del _payroll_entry_extensions

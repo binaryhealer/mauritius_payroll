@@ -41,18 +41,21 @@ def refresh_mauritius_gross_pay(salary_slip):
 
 def apply_regional_deductions(salary_slip):
     """
-    Apply Mauritius-specific PAYE calculation.
+    Apply Mauritius statutory payroll calculations.
 
-    Version 0.7:
-    - Monthly payroll only
-    - July through December, with December salary + EOY bonus as PAYE period 7
-    - Cumulative taxable emoluments
-    - Previous PAYE deducted
-    - No EDF yet
-    - No prescribed EOY bonus yet
+    Phase 1 supports monthly payroll, including PAYE,
+    statutory contributions, EDF, fringe benefits,
+    overtime, transport, arrears and EOY bonus.
     """
 
-    # Version 0.2 supports monthly payroll only.
+    from mauritius_payroll.payroll.payroll_frequency import (
+        validate_salary_slip_frequency,
+    )
+
+    validate_salary_slip_frequency(salary_slip)
+
+    # Regional dispatch is handled by HRMS. Retain this
+    # guard for non-Mauritius direct callers.
     if salary_slip.payroll_frequency != "Monthly":
         return
 
