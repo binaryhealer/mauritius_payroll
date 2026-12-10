@@ -402,7 +402,7 @@ DEFAULT_MAURITIUS_RULE_SET_2026_2027 = {
     "fringe_car_cost_threshold_3": 8000000,
     "fringe_car_up_to_1600cc_value": 12000,
     "fringe_car_1601_to_2000cc_value": 13500,
-    "fringe_car_above_2000cc_value": 13500,
+    "fringe_car_above_2000cc_value": 15000,
     "fringe_car_electric_value": 13500,
     "fringe_car_over_3m_to_5m_value": 25000,
     "fringe_car_over_5m_to_8m_value": 35000,
@@ -442,7 +442,15 @@ DEFAULT_MAURITIUS_REFERENCE_RATES_2026_2027 = [
             "Bank of Mauritius Key Rate - 20 May 2026"
         ),
         "source_url": "https://www.bom.mu/repo-rate",
-    }
+    },
+    {
+        "effective_from": "2026-11-11",
+        "reference_rate_percent": 5.00,
+        "source_reference": (
+            "Bank of Mauritius Key Rate - 11 November 2026"
+        ),
+        "source_url": "https://www.bom.mu/repo-rate",
+    },
 ]
 
 

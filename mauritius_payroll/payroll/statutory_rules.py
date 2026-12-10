@@ -91,6 +91,7 @@ def get_mauritius_reference_rate(rule_set, value, throw=True):
     target_date = getdate(value)
 
     applicable = []
+    seen_dates = set()
 
     for row in (
         rule_set.get("fringe_loan_reference_rates") or []
@@ -99,6 +100,19 @@ def get_mauritius_reference_rate(rule_set, value, throw=True):
             continue
 
         effective_from = getdate(row.effective_from)
+
+        if effective_from in seen_dates:
+            frappe.throw(
+                "Duplicate Mauritius loan reference rate "
+                f"for {effective_from}."
+            )
+
+        if flt(row.reference_rate_percent) < 0:
+            frappe.throw(
+                "Mauritius loan reference rate cannot be negative."
+            )
+
+        seen_dates.add(effective_from)
 
         if effective_from <= target_date:
             applicable.append(

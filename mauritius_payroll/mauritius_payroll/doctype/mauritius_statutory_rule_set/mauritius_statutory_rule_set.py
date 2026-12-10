@@ -11,6 +11,7 @@ class MauritiusStatutoryRuleSet(Document):
         self.validate_fsc_thresholds()
         self.validate_active_overlap()
         self.validate_paye_tax_bands()
+        self.validate_fringe_reference_rates()
 
     def validate_effective_dates(self):
         if (
@@ -149,3 +150,32 @@ class MauritiusStatutoryRuleSet(Document):
 
         except ValueError as error:
             frappe.throw(str(error))
+
+
+    def validate_fringe_reference_rates(self):
+        from frappe.utils import flt
+
+        dates = set()
+
+        for row in self.get("fringe_loan_reference_rates") or []:
+
+            if not row.effective_from:
+                frappe.throw(
+                    _("Loan reference rate effective date is required.")
+                )
+
+            effective_from = getdate(row.effective_from)
+
+            if effective_from in dates:
+                frappe.throw(
+                    _(
+                        "Duplicate loan reference rate for {0}."
+                    ).format(effective_from)
+                )
+
+            if flt(row.reference_rate_percent) < 0:
+                frappe.throw(
+                    _("Loan reference rate cannot be negative.")
+                )
+
+            dates.add(effective_from)
