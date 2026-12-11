@@ -9,7 +9,169 @@ from mauritius_payroll.setup import (
 
 
 class MauritiusPayrollCompanySetup(Document):
+
+    def _get_authorized_saved_setup(self, permission):
+
+        from frappe.permissions import has_permission
+
+        if not self.name or not frappe.db.exists(
+            self.doctype, self.name
+        ):
+
+            frappe.throw(
+                _("Save Company Setup before running this action.")
+            )
+
+        saved = frappe.get_doc(
+            self.doctype, self.name
+        )
+
+        if not has_permission(
+            saved.doctype,
+            ptype=permission,
+            doc=saved,
+        ):
+
+            frappe.throw_permission_error()
+
+        if not has_permission(
+            "Company",
+            ptype="read",
+            doc=frappe.get_doc("Company", saved.company),
+        ):
+
+            frappe.throw_permission_error()
+
+        if permission == "write":
+
+            if (
+                frappe.session.user != "Administrator"
+                and "System Manager" not in frappe.get_roles()
+            ):
+
+                frappe.throw_permission_error()
+
+        if self.company != saved.company:
+
+            frappe.throw(
+                _("Company Setup company differs from "
+                  "the saved document."),
+                frappe.PermissionError,
+            )
+
+        saved_values = saved.get_valid_dict()
+        supplied_values = self.get_valid_dict()
+
+        for df in saved.meta.fields:
+
+            field = df.fieldname
+
+            if field not in saved_values:
+                continue
+
+            expected = saved_values.get(field)
+            supplied = supplied_values.get(field)
+
+            if df.fieldtype == "Check":
+
+                from frappe.utils import cint
+
+                matches = cint(expected) == cint(supplied)
+
+            else:
+
+                matches = str(expected or "") == str(
+                    supplied or ""
+                )
+
+            if not matches:
+
+                frappe.throw(
+                    _("Company Setup has unsaved changes. "
+                      "Save and reload before running this action.")
+                )
+
+        return saved
+
+    def _can_review_company_employees(self):
+
+        if frappe.session.user == "Administrator":
+            return True
+
+        scopes = (
+            (
+                "Employee",
+                {"company": self.company},
+            ),
+            (
+                "Salary Structure Assignment",
+                {
+                    "company": self.company,
+                    "docstatus": 1,
+                },
+            ),
+        )
+
+        for doctype, filters in scopes:
+
+            try:
+
+                permitted = set(
+                    frappe.get_list(
+                        doctype,
+                        filters=filters,
+                        pluck="name",
+                        limit_page_length=0,
+                    )
+                )
+
+                required = set(
+                    frappe.get_all(
+                        doctype,
+                        filters=filters,
+                        pluck="name",
+                        limit_page_length=0,
+                    )
+                )
+
+                if permitted != required:
+                    return False
+
+                from frappe.permissions import has_permission
+
+                for name in permitted:
+
+                    if not has_permission(
+                        doctype,
+                        ptype="read",
+                        doc=frappe.get_doc(doctype, name),
+                    ):
+
+                        return False
+
+            except frappe.PermissionError:
+
+                return False
+
+        return True
+
     def validate(self):
+
+        if self.name and not self.is_new():
+
+            saved_company = frappe.db.get_value(
+                self.doctype,
+                self.name,
+                "company",
+            )
+
+            if saved_company and saved_company != self.company:
+
+                frappe.throw(
+                    _("The company of an existing Payroll "
+                      "Company Setup cannot be changed.")
+                )
+
         self.validate_company_accounts()
 
         if self.get("default_payroll_salary_structure"):
@@ -87,6 +249,7 @@ class MauritiusPayrollCompanySetup(Document):
                         "is_group",
                         "disabled",
                         "account_currency",
+                        "account_type",
                     ],
                     as_dict=True,
                 )
@@ -115,6 +278,18 @@ class MauritiusPayrollCompanySetup(Document):
                         _("{0} must use MUR account currency.").format(
                             label
                         )
+                    )
+
+                if (
+                    fieldname == "payroll_payable_account"
+                    and details.account_type != "Payable"
+                ):
+                    frappe.throw(
+                        _(
+                            "{0}: Account {1} must have "
+                            "Account Type set to Payable "
+                            "before payroll can be processed."
+                        ).format(label, account)
                     )
 
                 if details.is_group or details.disabled:
@@ -207,8 +382,14 @@ class MauritiusPayrollCompanySetup(Document):
 
         return True
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def apply_account_mappings(self):
+
+        saved = self._get_authorized_saved_setup("write")
+
+        return saved._apply_account_mappings()
+
+    def _apply_account_mappings(self):
         self.check_permission("write")
         self.validate_company_accounts()
 
@@ -218,6 +399,10 @@ class MauritiusPayrollCompanySetup(Document):
             self.company,
         )
 
+        original_payroll_payable = company.default_payroll_payable_account
+        original_cost_center = company.get("cost_center")
+
+
         company.default_payroll_payable_account = (
             self.payroll_payable_account
         )
@@ -225,7 +410,12 @@ class MauritiusPayrollCompanySetup(Document):
         if company.meta.get_field("cost_center"):
             company.cost_center = self.cost_center
 
-        company.save(ignore_permissions=True)
+        if (
+            company.default_payroll_payable_account
+            != original_payroll_payable
+            or company.get("cost_center") != original_cost_center
+        ):
+            company.save(ignore_permissions=True)
 
         # Standard cash earning.
         self.set_salary_component_account(
@@ -344,8 +534,14 @@ class MauritiusPayrollCompanySetup(Document):
             "status": "Account mappings applied",
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def ensure_company_income_tax_slab(self):
+
+        saved = self._get_authorized_saved_setup("write")
+
+        return saved._ensure_company_income_tax_slab()
+
+    def _ensure_company_income_tax_slab(self):
         """
         Provision the company Income Tax Slab from
         the applicable Mauritius Statutory Rule Set.
@@ -573,6 +769,9 @@ class MauritiusPayrollCompanySetup(Document):
 
         Company Setup must not modify submitted employee assignments.
         """
+
+        if not self._can_review_company_employees():
+            return []
 
         assignments = frappe.get_all(
             "Salary Structure Assignment",
@@ -811,8 +1010,14 @@ class MauritiusPayrollCompanySetup(Document):
             "created": True,
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def ensure_core_payroll_setup(self):
+
+        saved = self._get_authorized_saved_setup("write")
+
+        return saved._ensure_core_payroll_setup()
+
+    def _ensure_core_payroll_setup(self):
         """
         Ensure the reusable company-level Mauritius payroll configuration.
 
@@ -845,7 +1050,7 @@ class MauritiusPayrollCompanySetup(Document):
         )
 
         slab_result = (
-            self.ensure_company_income_tax_slab()
+            self._ensure_company_income_tax_slab()
         )
 
         leave_encashment_result = (
@@ -928,8 +1133,14 @@ class MauritiusPayrollCompanySetup(Document):
         }
 
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["GET", "POST"])
     def validate_payroll_setup(self):
+
+        saved = self._get_authorized_saved_setup("read")
+
+        return saved._validate_payroll_setup()
+
+    def _validate_payroll_setup(self):
         self.check_permission("read")
         from frappe.utils import getdate
 
@@ -1333,6 +1544,8 @@ class MauritiusPayrollCompanySetup(Document):
         )
 
         # 8. Employee payroll prerequisites
+        employee_scope = self._can_review_company_employees()
+
         active_employees = frappe.get_all(
             "Employee",
             filters={
@@ -1347,7 +1560,7 @@ class MauritiusPayrollCompanySetup(Document):
                 "relieving_date",
             ],
             order_by="name",
-        )
+        ) if employee_scope else []
 
         payroll_employees = [
             employee
@@ -1768,7 +1981,30 @@ class MauritiusPayrollCompanySetup(Document):
             if row["key"] in employee_keys
         ])
 
-        employees["employee_count"] = len(payroll_employees)
+        if not employee_scope:
+
+            for row in employees["checks"]:
+
+                row["passed"] = False
+                row["detail"] = (
+                    "Full company employee review requires "
+                    "additional employee access permissions."
+                )
+
+            employees["ready"] = False
+            employees["passed"] = 0
+            employees["employee_count"] = None
+            employees["restricted"] = True
+
+            passed_count = sum(
+                bool(row["passed"])
+                for row in checks
+            )
+
+        else:
+
+            employees["employee_count"] = len(payroll_employees)
+            employees["restricted"] = False
 
         return {
             "company": self.company,

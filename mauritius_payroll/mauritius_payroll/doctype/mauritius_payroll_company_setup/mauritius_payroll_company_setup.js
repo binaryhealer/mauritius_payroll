@@ -29,6 +29,9 @@ frappe.ui.form.on("Mauritius Payroll Company Setup", {
                 filters: {
                     company: frm.doc.company || "",
                     root_type: "Liability",
+                    ...(field === "payroll_payable_account"
+                        ? { account_type: "Payable" }
+                        : {}),
                     account_currency: "MUR",
                     is_group: 0,
                     disabled: 0
@@ -510,10 +513,14 @@ frappe.ui.form.on("Mauritius Payroll Company Setup", {
                                 __("2. Employee Payroll Readiness"),
                                 result.employee_readiness,
                                 `<p class="text-muted">
-                                    ${esc(__(
-                                        "{0} eligible payroll employee(s)",
-                                        [result.employee_readiness.employee_count || 0]
-                                    ))}
+                                    ${esc(
+                                        result.employee_readiness.restricted
+                                        ? __("Employee readiness cannot be assessed with your current permissions.")
+                                        : __(
+                                            "{0} eligible payroll employee(s)",
+                                            [result.employee_readiness.employee_count || 0]
+                                        )
+                                    )}
                                  </p>`
                             )}
 
