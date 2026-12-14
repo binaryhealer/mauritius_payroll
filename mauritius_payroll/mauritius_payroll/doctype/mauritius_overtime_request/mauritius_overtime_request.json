@@ -292,6 +292,12 @@
    "role": "HR User",
    "share": 0,
    "write": 1
+  },
+  {
+   "role": "Employee",
+   "read": 1,
+   "write": 1,
+   "create": 1
   }
  ],
  "sort_field": "modified",

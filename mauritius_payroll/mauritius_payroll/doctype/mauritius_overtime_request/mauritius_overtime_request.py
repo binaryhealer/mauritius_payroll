@@ -15,7 +15,337 @@ from mauritius_payroll.payroll.statutory_rules import (
 
 
 class MauritiusOvertimeRequest(Document):
+
+    def _check_employee_scope(self):
+
+        if not self.employee:
+            frappe.throw(_("Employee is required."))
+
+        from frappe.permissions import has_permission
+
+        employee = frappe.get_doc(
+            "Employee", self.employee
+        )
+
+        from mauritius_payroll.overtime_permissions import (
+            is_hr_user,
+            employee_scope,
+        )
+
+        company = frappe.get_doc(
+            "Company", employee.company
+        )
+
+        if is_hr_user():
+
+            if not has_permission(
+                "Employee",
+                ptype="read",
+                doc=employee,
+            ):
+                frappe.throw_permission_error()
+
+            if not any(
+                has_permission(
+                    "Company",
+                    ptype=permission,
+                    doc=company,
+                )
+                for permission in ("read", "select")
+            ):
+                frappe.throw_permission_error()
+
+        else:
+            if not employee_scope(employee.name):
+                frappe.throw_permission_error()
+
+        if company.country != "Mauritius":
+            frappe.throw(
+                _("Mauritius overtime requests require "
+                  "a Mauritius company.")
+            )
+
+        if self.company and self.company != employee.company:
+            frappe.throw(
+                _("Overtime request company does not match "
+                  "the employee company.")
+            )
+
+        if self.overtime_date:
+
+            work_date = getdate(self.overtime_date)
+
+            if (
+                employee.date_of_joining
+                and work_date < getdate(employee.date_of_joining)
+            ):
+                frappe.throw(
+                    _("Overtime date cannot precede employment.")
+                )
+
+            if (
+                employee.relieving_date
+                and work_date > getdate(employee.relieving_date)
+            ):
+                frappe.throw(
+                    _("Overtime date cannot follow employment termination.")
+                )
+
+        return employee
+
+    def _get_authorized_saved_request(self, permission):
+
+        from frappe.permissions import has_permission
+
+        if not self.name or not frappe.db.exists(
+            self.doctype, self.name
+        ):
+            frappe.throw(
+                _("Save the overtime request before "
+                  "performing this action.")
+            )
+
+        saved = frappe.get_doc(
+            self.doctype, self.name
+        )
+
+        if not has_permission(
+            saved.doctype,
+            ptype=permission,
+            doc=saved,
+        ):
+            frappe.throw_permission_error()
+
+        saved._check_employee_scope()
+
+        original = saved.get_valid_dict()
+        supplied = self.get_valid_dict()
+
+        for df in saved.meta.fields:
+
+            field = df.fieldname
+
+            if field not in original:
+                continue
+
+            expected = original.get(field)
+            actual = supplied.get(field)
+
+            if df.fieldtype in (
+                "Float", "Currency", "Int", "Check"
+            ):
+                matches = flt(expected) == flt(actual)
+
+            elif df.fieldtype == "Time":
+
+                matches = (
+                    saved._time_to_seconds(expected)
+                    == saved._time_to_seconds(actual)
+                    if expected is not None
+                    and actual is not None
+                    else expected == actual
+                )
+
+            else:
+
+                matches = str(expected or "") == str(
+                    actual or ""
+                )
+
+            if not matches:
+                frappe.throw(
+                    _("Overtime request contains unsaved "
+                      "changes. Save and reload before "
+                      "performing this action.")
+                )
+
+        return saved
+
+    def _validate_protected_overtime_fields(self):
+
+        fields = (
+            "approved_hours",
+            "approved_weekday_hours",
+            "approved_public_holiday_normal_hours",
+            "approved_public_holiday_overtime_hours",
+            "approved_by",
+            "approved_on",
+            "rejection_reason",
+            "salary_slip",
+            "processed_on",
+        )
+
+        previous = self.get_doc_before_save()
+
+        if self.is_new():
+
+            if self.status not in (None, "", "Draft"):
+                frappe.throw(
+                    _("New overtime requests must start "
+                      "in Draft status."),
+                    frappe.PermissionError,
+                )
+
+            self.status = "Draft"
+
+            if any(self.get(field) for field in fields):
+                frappe.throw(
+                    _("Approval and payroll fields cannot "
+                      "be supplied on a new request."),
+                    frappe.PermissionError,
+                )
+
+            return
+
+        if not previous:
+            previous = frappe.get_doc(
+                self.doctype, self.name
+            )
+
+        authorized_transition = getattr(
+            self,
+            "_authorized_overtime_transition",
+            None,
+        )
+
+        if self.status != previous.status:
+
+            transition = (
+                previous.status,
+                self.status,
+            )
+
+            allowed = {
+                ("Draft", "Pending Approval"),
+                ("Pending Approval", "Approved"),
+                ("Pending Approval", "Rejected"),
+            }
+
+            if (
+                transition not in allowed
+                or authorized_transition != transition
+            ):
+                frappe.throw(
+                    _("Use the authorized overtime workflow "
+                      "actions to change status."),
+                    frappe.PermissionError,
+                )
+
+        if not authorized_transition:
+
+            for field in fields:
+
+                old = previous.get(field)
+                new = self.get(field)
+
+                if field.startswith("approved_") and field.endswith("hours"):
+                    changed = flt(old) != flt(new)
+                else:
+                    changed = str(old or "") != str(new or "")
+
+                if changed:
+                    frappe.throw(
+                        _("Protected overtime field cannot "
+                          "be modified: {0}").format(field),
+                        frappe.PermissionError,
+                    )
+
+        if previous.status != "Draft":
+
+            immutable_fields = (
+                "employee",
+                "company",
+                "overtime_date",
+                "from_time",
+                "to_time",
+                "break_minutes",
+                "reason",
+                "proof",
+            )
+
+            for field in immutable_fields:
+
+                old = previous.get(field)
+                new = self.get(field)
+
+                if field in ("from_time", "to_time"):
+                    changed = (
+                        self._time_to_seconds(old)
+                        != self._time_to_seconds(new)
+                    )
+                elif field == "break_minutes":
+                    changed = flt(old) != flt(new)
+                else:
+                    changed = str(old or "") != str(new or "")
+
+                if changed:
+                    frappe.throw(
+                        _("Submitted overtime request "
+                          "details cannot be changed."),
+                        frappe.PermissionError,
+                    )
+
+            if not authorized_transition:
+                frappe.throw(
+                    _("Only Draft overtime requests "
+                      "can be edited."),
+                    frappe.PermissionError,
+                )
+
+    def validate_share(self, docshare):
+        frappe.throw(
+            _("Document sharing is disabled for Mauritius "
+              "Overtime Requests. Access is controlled by "
+              "employee, supervisor and HR permissions."),
+            frappe.PermissionError,
+        )
+
+    def on_trash(self):
+
+        saved_status = frappe.db.get_value(
+            self.doctype, self.name, "status"
+        )
+
+        if saved_status != "Draft":
+            frappe.throw(
+                _("Only Draft overtime requests "
+                  "can be deleted.")
+            )
+
     def validate(self):
+        self._check_employee_scope()
+
+        from mauritius_payroll.overtime_permissions import (
+            is_hr_user,
+            employee_scope,
+        )
+
+        if not is_hr_user():
+
+            scope = employee_scope(self.employee)
+
+            if self.is_new() and scope != "own":
+                frappe.throw_permission_error()
+
+            if not self.is_new():
+                previous = self.get_doc_before_save()
+
+                if previous and (
+                    previous.employee != self.employee
+                    or previous.company != self.company
+                ):
+                    frappe.throw_permission_error()
+
+            transition = getattr(
+                self, "_authorized_overtime_transition", None
+            )
+
+            if scope != "own" and transition not in (
+                ("Pending Approval", "Approved"),
+                ("Pending Approval", "Rejected"),
+            ):
+                frappe.throw_permission_error()
+        self._validate_protected_overtime_fields()
         self.set_employee_details()
         self.calculate_requested_hours()
         self.classify_day()
@@ -54,6 +384,14 @@ class MauritiusOvertimeRequest(Document):
 
         start = self._time_to_seconds(self.from_time)
         end = self._time_to_seconds(self.to_time)
+
+        if not (
+            0 <= start < 86400
+            and 0 <= end < 86400
+        ):
+            frappe.throw(
+                _("Overtime times must be within the same calendar day.")
+            )
 
         if end <= start:
             frappe.throw(
@@ -97,9 +435,31 @@ class MauritiusOvertimeRequest(Document):
         self.holiday_description = ""
 
         if not holiday_list:
-            self.day_classification = "Normal Working Day"
-            self.payroll_treatment = "Weekday Overtime"
-            return
+            frappe.throw(
+                _("A valid Holiday List is required before "
+                  "overtime can be classified.")
+            )
+
+        holiday_period = frappe.db.get_value(
+            "Holiday List",
+            holiday_list,
+            ["from_date", "to_date"],
+            as_dict=True,
+        )
+
+        if (
+            not holiday_period
+            or not holiday_period.from_date
+            or not holiday_period.to_date
+            or not (
+                getdate(holiday_period.from_date)
+                <= getdate(self.overtime_date)
+                <= getdate(holiday_period.to_date)
+            )
+        ):
+            frappe.throw(
+                _("Holiday List does not cover the overtime date.")
+            )
 
         holiday = frappe.db.get_value(
             "Holiday",
@@ -130,8 +490,20 @@ class MauritiusOvertimeRequest(Document):
         self.day_classification = "Public Holiday"
         self.payroll_treatment = "Public Holiday Split"
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def refresh_day_classification(self):
+
+        if self.is_new():
+            if not frappe.has_permission(
+                self.doctype, "create"
+            ):
+                frappe.throw_permission_error()
+        else:
+            frappe.get_doc(
+                self.doctype, self.name
+            ).check_permission("write")
+
+        self._check_employee_scope()
         self.set_employee_details()
         self.calculate_requested_hours()
         self.classify_day()
@@ -241,22 +613,35 @@ class MauritiusOvertimeRequest(Document):
         ):
             return
 
-        existing = frappe.get_all(
-            "Mauritius Overtime Request",
-            filters={
-                "employee": self.employee,
-                "overtime_date": getdate(self.overtime_date),
-                "name": ["!=", self.name or ""],
-                "status": [
-                    "not in",
-                    ["Rejected", "Cancelled"],
-                ],
-            },
-            fields=[
-                "name",
-                "from_time",
-                "to_time",
-            ],
+        # Serialize overtime validation for the same employee.
+        frappe.db.sql(
+            """
+            SELECT name
+            FROM `tabEmployee`
+            WHERE name = %s
+            FOR UPDATE
+            """,
+            (self.employee,),
+        )
+
+        # Locking read ensures recently committed requests
+        # remain visible even under an older transaction snapshot.
+        existing = frappe.db.sql(
+            """
+            SELECT name, from_time, to_time
+            FROM `tabMauritius Overtime Request`
+            WHERE employee = %s
+              AND overtime_date = %s
+              AND name != %s
+              AND status NOT IN ('Rejected', 'Cancelled')
+            FOR UPDATE
+            """,
+            (
+                self.employee,
+                getdate(self.overtime_date),
+                self.name or "",
+            ),
+            as_dict=True,
         )
 
         start = self._time_to_seconds(self.from_time)
@@ -399,8 +784,12 @@ class MauritiusOvertimeRequest(Document):
             )
 
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def submit_for_approval(self):
+        saved = self._get_authorized_saved_request("write")
+        return saved._submit_for_approval()
+
+    def _submit_for_approval(self):
         if self.status != "Draft":
             frappe.throw(
                 _(
@@ -419,16 +808,28 @@ class MauritiusOvertimeRequest(Document):
                 )
             )
 
+        self._authorized_overtime_transition = (
+            "Draft", "Pending Approval"
+        )
+
         self.status = "Pending Approval"
-        self.save(ignore_permissions=True)
+
+        try:
+            self.save()
+        finally:
+            self._authorized_overtime_transition = None
 
         return {
             "name": self.name,
             "status": self.status,
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def approve(self):
+        saved = self._get_authorized_saved_request("read")
+        return saved._approve()
+
+    def _approve(self):
         self.validate_approval_permission()
 
         if self.status != "Pending Approval":
@@ -439,7 +840,13 @@ class MauritiusOvertimeRequest(Document):
                 )
             )
 
-        self.validate()
+        self._check_employee_scope()
+        self.set_employee_details()
+        self.calculate_requested_hours()
+        self.classify_day()
+        self.calculate_public_holiday_split()
+        self.validate_public_holiday_split()
+        self.validate_overlap()
 
         self.approved_hours = flt(
             self.requested_hours,
@@ -471,12 +878,19 @@ class MauritiusOvertimeRequest(Document):
                 )
             )
 
+        self._authorized_overtime_transition = (
+            "Pending Approval", "Approved"
+        )
+
         self.status = "Approved"
         self.approved_by = frappe.session.user
         self.approved_on = now_datetime()
         self.rejection_reason = ""
 
-        self.save(ignore_permissions=True)
+        try:
+            self.save(ignore_permissions=True)
+        finally:
+            self._authorized_overtime_transition = None
 
         return {
             "name": self.name,
@@ -484,8 +898,12 @@ class MauritiusOvertimeRequest(Document):
             "approved_hours": self.approved_hours,
         }
 
-    @frappe.whitelist()
+    @frappe.whitelist(methods=["POST"])
     def reject(self, reason=None):
+        saved = self._get_authorized_saved_request("read")
+        return saved._reject(reason=reason)
+
+    def _reject(self, reason=None):
         self.validate_approval_permission()
 
         if self.status != "Pending Approval":
@@ -503,6 +921,10 @@ class MauritiusOvertimeRequest(Document):
                 _("Rejection Reason is required.")
             )
 
+        self._authorized_overtime_transition = (
+            "Pending Approval", "Rejected"
+        )
+
         self.status = "Rejected"
         self.rejection_reason = reason
         self.approved_hours = 0
@@ -512,7 +934,10 @@ class MauritiusOvertimeRequest(Document):
         self.approved_by = ""
         self.approved_on = None
 
-        self.save(ignore_permissions=True)
+        try:
+            self.save(ignore_permissions=True)
+        finally:
+            self._authorized_overtime_transition = None
 
         return {
             "name": self.name,

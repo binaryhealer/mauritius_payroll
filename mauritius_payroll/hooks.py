@@ -424,6 +424,9 @@ fixtures = [
                     "Salary Component-custom_mauritius_soe_reviewed",
                     "Salary Slip-custom_mauritius_annual_reporting_snapshot",
                     "Salary Slip-custom_mauritius_overtime_request_names",
+                    "Salary Slip-custom_mauritius_manual_overtime_reason",
+                    "Salary Slip-custom_mauritius_overtime_authorized_by",
+                    "Salary Slip-custom_mauritius_overtime_authorized_on",
                     "Salary Structure Assignment-custom_mauritius_private_car_transport_eligible",
                     "Salary Structure Assignment-custom_mauritius_private_car_registration",
                     "Salary Slip-custom_mauritius_transport_allowance_total",
@@ -434,6 +437,10 @@ fixtures = [
                     "Salary Slip-custom_mauritius_transport_taxable_amount",
                     "Salary Structure Assignment-custom_mauritius_overtime_category",
                     "Salary Slip-custom_mauritius_overtime_weekday_hours",
+                "Salary Slip-custom_mauritius_overtime_tab",
+                "Salary Slip-custom_mauritius_overtime_input_section",
+                "Salary Slip-custom_mauritius_overtime_authorization_section",
+                "Salary Slip-custom_mauritius_overtime_calculation_section",
                     "Salary Slip-custom_mauritius_overtime_public_holiday_normal_hours",
                     "Salary Slip-custom_mauritius_overtime_public_holiday_overtime_hours",
                     "Salary Slip-custom_mauritius_overtime_category",
@@ -1159,3 +1166,17 @@ extend_doctype_class["Payroll Entry"] = (
 
 del _payroll_entry_extension
 del _payroll_entry_extensions
+
+
+# Mauritius overtime record permissions
+permission_query_conditions = globals().get(
+    "permission_query_conditions", {}
+)
+permission_query_conditions["Mauritius Overtime Request"] = (
+    "mauritius_payroll.overtime_permissions.overtime_query_conditions"
+)
+
+has_permission = globals().get("has_permission", {})
+has_permission["Mauritius Overtime Request"] = (
+    "mauritius_payroll.overtime_permissions.overtime_has_permission"
+)

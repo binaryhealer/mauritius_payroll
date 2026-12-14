@@ -1558,6 +1558,186 @@ def apply_mauritius_fringe_benefits(salary_slip):
     }
 
 
+def get_outstanding_mauritius_overtime(salary_slip):
+    """Identify unpaid approved overtime from earlier work periods."""
+
+    if not all((
+        salary_slip.employee,
+        salary_slip.company,
+        salary_slip.start_date,
+    )):
+        return []
+
+    requests = frappe.get_all(
+        "Mauritius Overtime Request",
+        filters={
+            "employee": salary_slip.employee,
+            "company": salary_slip.company,
+            "status": "Approved",
+            "overtime_date": [
+                "<", getdate(salary_slip.start_date)
+            ],
+        },
+        fields=[
+            "name",
+            "overtime_date",
+            "approved_on",
+            "approved_hours",
+            "approved_weekday_hours",
+            "approved_public_holiday_normal_hours",
+            "approved_public_holiday_overtime_hours",
+            "salary_slip",
+        ],
+        order_by="overtime_date asc, name asc",
+    )
+
+    for row in requests:
+
+        original = frappe.get_all(
+            "Salary Slip",
+            filters={
+                "employee": salary_slip.employee,
+                "company": salary_slip.company,
+                "docstatus": ["in", [0, 1]],
+                "start_date": ["<=", row.overtime_date],
+                "end_date": [">=", row.overtime_date],
+            },
+            fields=["name", "docstatus"],
+        )
+
+        row.original_salary_slip = None
+
+        if row.salary_slip or len(original) > 1:
+            row.review_status = "Manual Review"
+
+        elif original:
+
+            row.original_salary_slip = original[0].name
+
+            row.review_status = (
+                "Closed Payroll"
+                if original[0].docstatus == 1
+                else "Open Payroll"
+            )
+
+        else:
+            row.review_status = "Missing Payroll History"
+
+    return requests
+
+
+def prepare_late_mauritius_overtime(salary_slip):
+    """Prepare historical overtime payment candidates."""
+
+    if not salary_slip.end_date:
+        return []
+
+    rows = get_outstanding_mauritius_overtime(
+        salary_slip
+    )
+
+    employee = frappe.get_doc(
+        "Employee", salary_slip.employee
+    )
+
+    for row in rows:
+
+        row.payment_ready = False
+        row.historical_amount = None
+        row.review_reason = None
+
+        if row.review_status != "Closed Payroll":
+            row.review_reason = row.review_status
+            continue
+
+        if (
+            not row.approved_on
+            or getdate(row.approved_on)
+                > getdate(salary_slip.end_date)
+        ):
+            row.review_reason = "Approval after payment period"
+            continue
+
+        if (
+            employee.relieving_date
+            and getdate(employee.relieving_date)
+                < getdate(salary_slip.start_date)
+        ):
+            row.review_reason = "Post-employment payment"
+            continue
+
+        original = frappe.get_doc(
+            "Salary Slip",
+            row.original_salary_slip
+        )
+
+        # Existing overtime may already compensate these hours.
+        if (
+            original.get(
+                "custom_mauritius_overtime_request_names"
+            )
+            or original.get(
+                "custom_mauritius_manual_overtime_reason"
+            )
+            or flt(original.get(
+                "custom_mauritius_overtime_total"
+            ))
+            or any(
+                earning.salary_component == "Overtime"
+                and flt(earning.amount) != 0
+                for earning in original.earnings
+            )
+        ):
+            row.review_reason = (
+                "Prior overtime payment requires reconciliation"
+            )
+            continue
+
+        rate = get_mauritius_overtime_work_rate(
+            salary_slip.employee,
+            salary_slip.company,
+            row.overtime_date,
+        )
+
+        hourly = rate["hourly_rate"]
+        precision = rate["precision"]
+
+        row.weekday_amount = flt(
+            flt(row.approved_weekday_hours)
+            * hourly * rate["weekday_multiplier"],
+            precision
+        )
+
+        row.public_holiday_normal_amount = flt(
+            flt(row.approved_public_holiday_normal_hours)
+            * hourly
+            * rate["public_holiday_normal_multiplier"],
+            precision
+        )
+
+        row.public_holiday_overtime_amount = flt(
+            flt(row.approved_public_holiday_overtime_hours)
+            * hourly
+            * rate["public_holiday_overtime_multiplier"],
+            precision
+        )
+
+        row.historical_amount = flt(
+            row.weekday_amount
+            + row.public_holiday_normal_amount
+            + row.public_holiday_overtime_amount,
+            precision
+        )
+
+        row.historical_rate = rate
+
+        row.payment_ready = (
+            row.historical_amount > 0
+        )
+
+    return rows
+
+
 def get_approved_overtime_requests(salary_slip):
     """
     Return approved, unprocessed Mauritius Overtime Requests falling
@@ -1597,6 +1777,141 @@ def get_approved_overtime_requests(salary_slip):
     )
 
 
+
+def authorize_manual_overtime(salary_slip):
+
+    fields = (
+        "custom_mauritius_overtime_weekday_hours",
+        "custom_mauritius_overtime_public_holiday_normal_hours",
+        "custom_mauritius_overtime_public_holiday_overtime_hours",
+    )
+
+    reason_field = "custom_mauritius_manual_overtime_reason"
+    user_field = "custom_mauritius_overtime_authorized_by"
+    date_field = "custom_mauritius_overtime_authorized_on"
+
+    hours = tuple(
+        flt(salary_slip.get(f)) for f in fields
+    )
+
+    if any(h < 0 for h in hours):
+        frappe.throw("Overtime hours cannot be negative.")
+
+    if not any(hours):
+
+        previous = (
+            frappe.get_doc("Salary Slip", salary_slip.name)
+            if salary_slip.name
+            and frappe.db.exists("Salary Slip", salary_slip.name)
+            else None
+        )
+
+        if (
+            previous
+            and previous.docstatus == 0
+            and not previous.get(
+                "custom_mauritius_overtime_request_names"
+            )
+            and previous.get(user_field)
+            and previous.get(date_field)
+            and any(flt(previous.get(f)) for f in fields)
+            and frappe.session.user != "Administrator"
+            and not set(frappe.get_roles()).intersection(
+                {"HR Manager", "System Manager"}
+            )
+        ):
+            frappe.throw(
+                "Removing authorized manual overtime requires "
+                "HR Manager or System Manager authorization.",
+                frappe.PermissionError,
+            )
+
+        salary_slip.set(reason_field, None)
+        salary_slip.set(user_field, None)
+        salary_slip.set(date_field, None)
+        return
+
+    if not all(
+        salary_slip.meta.has_field(f)
+        for f in (reason_field, user_field, date_field)
+    ):
+        frappe.throw(
+            "Manual overtime authorization fields must be installed."
+        )
+
+    reason = (salary_slip.get(reason_field) or "").strip()
+
+    if not reason:
+        frappe.throw("Manual Overtime Reason is required.")
+
+    previous = (
+        frappe.get_doc("Salary Slip", salary_slip.name)
+        if salary_slip.name
+        and frappe.db.exists("Salary Slip", salary_slip.name)
+        else None
+    )
+
+    if (
+        previous
+        and previous.docstatus == 0
+        and not previous.get("custom_mauritius_overtime_request_names")
+        and previous.get(user_field)
+        and previous.get(date_field)
+        and previous.employee == salary_slip.employee
+        and previous.company == salary_slip.company
+        and getdate(previous.start_date) == getdate(salary_slip.start_date)
+        and getdate(previous.end_date) == getdate(salary_slip.end_date)
+        and tuple(flt(previous.get(f)) for f in fields) == hours
+        and (previous.get(reason_field) or "").strip() == reason
+    ):
+        salary_slip.set(user_field, previous.get(user_field))
+        salary_slip.set(date_field, previous.get(date_field))
+        return
+
+    if (
+        frappe.session.user != "Administrator"
+        and not set(frappe.get_roles()).intersection(
+            {"HR Manager", "System Manager"}
+        )
+    ):
+        frappe.throw(
+            "Manual overtime requires HR Manager or System Manager authorization.",
+            frappe.PermissionError,
+        )
+
+    from frappe.utils import now_datetime
+
+    salary_slip.set(reason_field, reason)
+    salary_slip.set(user_field, frappe.session.user)
+    salary_slip.set(date_field, now_datetime())
+
+
+def validate_outstanding_overtime(salary_slip):
+    """Prevent silent omission of earlier unpaid overtime."""
+
+    outstanding = get_outstanding_mauritius_overtime(
+        salary_slip
+    )
+
+    if not outstanding:
+        return
+
+    details = ", ".join(
+        "{0} ({1}: {2})".format(
+            row.name,
+            row.overtime_date,
+            row.review_status,
+        )
+        for row in outstanding
+    )
+
+    frappe.throw(
+        "Outstanding overtime from an earlier payroll "
+        "period requires review before submission: "
+        + details
+    )
+
+
 def load_approved_overtime_requests(salary_slip):
     """
     Aggregate approved Mauritius Overtime Requests into the existing
@@ -1605,6 +1920,9 @@ def load_approved_overtime_requests(salary_slip):
     Manual Salary Slip overtime entry remains available when there are
     no approved requests for the period.
     """
+
+    if salary_slip.docstatus == 1:
+        validate_outstanding_overtime(salary_slip)
 
     snapshot_names = [
         value.strip()
@@ -1674,6 +1992,15 @@ def load_approved_overtime_requests(salary_slip):
         )
 
     if not requests:
+
+        if snapshot_names:
+            frappe.throw(
+                "Previously linked overtime requests are no longer available. "
+                "Review the Salary Slip before recalculating."
+            )
+
+        authorize_manual_overtime(salary_slip)
+
         salary_slip._mauritius_overtime_request_names = []
         salary_slip.custom_mauritius_overtime_request_names = ""
         return {
@@ -1697,6 +2024,14 @@ def load_approved_overtime_requests(salary_slip):
                 or 0
             ),
         }
+
+    if salary_slip.get("custom_mauritius_manual_overtime_reason"):
+        frappe.throw(
+            "Manual overtime cannot be combined with approved Overtime Requests."
+        )
+
+    salary_slip.custom_mauritius_overtime_authorized_by = None
+    salary_slip.custom_mauritius_overtime_authorized_on = None
 
     weekday_hours = sum(
         flt(row.approved_weekday_hours or 0)
@@ -1789,23 +2124,34 @@ def process_mauritius_overtime_requests(
     if not request_names:
         return
 
-    requests = frappe.get_all(
-        "Mauritius Overtime Request",
-        filters={
-            "name": ["in", request_names],
-            "employee": salary_slip.employee,
-            "company": salary_slip.company,
-            "status": "Approved",
-            "overtime_date": [
-                "between",
-                [
-                    getdate(salary_slip.start_date),
-                    getdate(salary_slip.end_date),
-                ],
-            ],
-        },
-        pluck="name",
+    if len(request_names) != len(set(request_names)):
+        frappe.throw(
+            _("Duplicate overtime request references are not allowed.")
+        )
+
+    placeholders = ", ".join(["%s"] * len(request_names))
+
+    rows = frappe.db.sql(
+        f"""
+        SELECT name
+        FROM `tabMauritius Overtime Request`
+        WHERE name IN ({placeholders})
+          AND employee = %s
+          AND company = %s
+          AND status = 'Approved'
+          AND overtime_date BETWEEN %s AND %s
+        ORDER BY name
+        FOR UPDATE
+        """,
+        tuple(sorted(request_names)) + (
+            salary_slip.employee,
+            salary_slip.company,
+            getdate(salary_slip.start_date),
+            getdate(salary_slip.end_date),
+        ),
     )
+
+    requests = [row[0] for row in rows]
 
     missing_requests = sorted(
         set(request_names) - set(requests)
@@ -1891,6 +2237,94 @@ def get_mauritius_overtime_assignment(salary_slip):
     return assignment
 
 
+def get_mauritius_overtime_rate(salary_slip):
+
+    assignment = get_mauritius_overtime_assignment(
+        salary_slip
+    )
+
+    monthly_basic = flt(assignment.base)
+
+    if monthly_basic <= 0:
+        frappe.throw(
+            "Monthly Basic Salary must be greater than zero "
+            "to calculate Mauritius overtime."
+        )
+
+    category = (
+        assignment.custom_mauritius_overtime_category
+        or "General"
+    ).strip()
+
+    rules = get_mauritius_statutory_rule_set(
+        salary_slip.start_date
+    )
+
+    if category == "General":
+        divisor = flt(
+            rules.overtime_general_hourly_divisor
+        )
+    elif category == "Garde Malade":
+        divisor = flt(
+            rules.overtime_garde_malade_hourly_divisor
+        )
+    else:
+        frappe.throw(
+            f"Unsupported Mauritius Overtime Category: {category}"
+        )
+
+    if divisor <= 0:
+        frappe.throw(
+            "Mauritius overtime hourly divisor must be "
+            "greater than zero."
+        )
+
+    weekday_multiplier = flt(
+        rules.overtime_weekday_multiplier
+    )
+    public_holiday_normal_multiplier = flt(
+        rules.overtime_public_holiday_normal_multiplier
+    )
+    public_holiday_overtime_multiplier = flt(
+        rules.overtime_public_holiday_overtime_multiplier
+    )
+
+    hourly_rate = monthly_basic / divisor
+
+    precision = (
+        frappe.get_precision(
+            "Salary Detail",
+            "amount",
+        )
+        or 2
+    )
+
+    return {
+        "category": category,
+        "divisor": divisor,
+        "hourly_rate": hourly_rate,
+        "weekday_multiplier": weekday_multiplier,
+        "public_holiday_normal_multiplier": public_holiday_normal_multiplier,
+        "public_holiday_overtime_multiplier": public_holiday_overtime_multiplier,
+        "precision": precision,
+    }
+
+
+def get_mauritius_overtime_work_rate(
+    employee, company, work_date
+):
+    work_date = getdate(work_date)
+
+    context = frappe._dict({
+        "employee": employee,
+        "company": company,
+        "start_date": work_date,
+        "end_date": work_date,
+    })
+
+    return get_mauritius_overtime_rate(context)
+
+
 def apply_mauritius_overtime(salary_slip):
     """
     Calculate Mauritius statutory overtime from hours entered
@@ -1967,65 +2401,15 @@ def apply_mauritius_overtime(salary_slip):
             "total": 0,
         }
 
-    assignment = get_mauritius_overtime_assignment(
-        salary_slip
-    )
+    rate = get_mauritius_overtime_rate(salary_slip)
 
-    monthly_basic = flt(assignment.base)
-
-    if monthly_basic <= 0:
-        frappe.throw(
-            "Monthly Basic Salary must be greater than zero "
-            "to calculate Mauritius overtime."
-        )
-
-    category = (
-        assignment.custom_mauritius_overtime_category
-        or "General"
-    ).strip()
-
-    rules = get_mauritius_statutory_rule_set(
-        salary_slip.start_date
-    )
-
-    if category == "General":
-        divisor = flt(
-            rules.overtime_general_hourly_divisor
-        )
-    elif category == "Garde Malade":
-        divisor = flt(
-            rules.overtime_garde_malade_hourly_divisor
-        )
-    else:
-        frappe.throw(
-            f"Unsupported Mauritius Overtime Category: {category}"
-        )
-
-    if divisor <= 0:
-        frappe.throw(
-            "Mauritius overtime hourly divisor must be "
-            "greater than zero."
-        )
-
-    weekday_multiplier = flt(
-        rules.overtime_weekday_multiplier
-    )
-    public_holiday_normal_multiplier = flt(
-        rules.overtime_public_holiday_normal_multiplier
-    )
-    public_holiday_overtime_multiplier = flt(
-        rules.overtime_public_holiday_overtime_multiplier
-    )
-
-    hourly_rate = monthly_basic / divisor
-
-    precision = (
-        frappe.get_precision(
-            "Salary Detail",
-            "amount",
-        )
-        or 2
-    )
+    category = rate["category"]
+    divisor = rate["divisor"]
+    hourly_rate = rate["hourly_rate"]
+    weekday_multiplier = rate["weekday_multiplier"]
+    public_holiday_normal_multiplier = rate["public_holiday_normal_multiplier"]
+    public_holiday_overtime_multiplier = rate["public_holiday_overtime_multiplier"]
+    precision = rate["precision"]
 
     weekday_amount = flt(
         weekday_hours
