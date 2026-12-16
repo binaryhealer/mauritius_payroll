@@ -1069,11 +1069,13 @@ class MauritiusPayrollCompanySetup(Document):
         # so fresh-company setup does not depend on installation order.
         from mauritius_payroll.setup import (
             ensure_standard_salary_component_defaults,
+            ensure_standard_basic_formula,
             ensure_statutory_salary_components,
         )
 
         ensure_statutory_salary_components(preserve_existing=True)
         ensure_standard_salary_component_defaults(preserve_existing=True)
+        ensure_standard_basic_formula()
 
         from mauritius_payroll.payroll.edf import (
             ensure_mauritius_edf_setup,

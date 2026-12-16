@@ -317,6 +317,98 @@ def ensure_standard_salary_component_defaults(preserve_existing=False):
 
 
 
+
+def ensure_standard_basic_formula():
+    """Configure a missing standard Basic formula safely."""
+
+    from frappe.utils import cint, flt
+
+    if not frappe.db.exists("Salary Component", "Basic"):
+        frappe.throw("Basic Salary Component is required.")
+
+    doc = frappe.get_doc("Salary Component", "Basic")
+
+    supported_formulas = (
+        "base", "base*1", "1*base",
+    )
+
+    formula = "".join((doc.get("formula") or "").split())
+
+    if (
+        doc.get("type") != "Earning"
+        or cint(doc.get("statistical_component"))
+        or (doc.get("condition") or "").strip()
+    ):
+        frappe.throw(
+            "Basic Salary Component requires administrator "
+            "review. Existing configuration is not standard."
+        )
+
+    if formula:
+
+        if (
+            formula not in supported_formulas
+            or not cint(doc.get("amount_based_on_formula"))
+        ):
+            frappe.throw(
+                "Basic Salary Component has an existing "
+                "non-standard formula. Administrator review "
+                "is required. It will not be overwritten."
+            )
+
+        return False
+
+    if flt(doc.get("amount")):
+        frappe.throw(
+            "Basic Salary Component has an existing fixed "
+            "amount. Administrator review is required."
+        )
+
+    # Basic is shared between companies. Check existing
+    # Salary Structures before supplying a missing default.
+
+    rows = frappe.get_all(
+        "Salary Detail",
+        filters={
+            "parenttype": "Salary Structure",
+            "salary_component": "Basic",
+            "docstatus": ["<", 2],
+        },
+        fields=[
+            "parent",
+            "formula",
+            "amount_based_on_formula",
+            "condition",
+        ],
+    )
+
+    conflicts = sorted({
+        row.get("parent")
+        for row in rows
+        if (
+            not cint(row.get("amount_based_on_formula"))
+            or "".join(
+                (row.get("formula") or "").split()
+            ) not in supported_formulas
+            or (row.get("condition") or "").strip()
+        )
+    })
+
+    if conflicts:
+        frappe.throw(
+            "Basic formula cannot be configured automatically. "
+            "Review existing Salary Structures: "
+            + ", ".join(conflicts)
+        )
+
+    doc.set("amount_based_on_formula", 1)
+    doc.set("formula", "base")
+
+    doc.save(ignore_permissions=True)
+
+    return True
+
+
 def ensure_statutory_salary_components(preserve_existing=False):
     """Create or update Mauritius statutory Salary Components.
 
