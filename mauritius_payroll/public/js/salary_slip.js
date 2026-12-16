@@ -45,7 +45,7 @@ function render_mauritius_paye(frm) {
         snapshot = JSON.parse(raw);
 
         if (
-            snapshot.snapshot_version !== 1 ||
+            ![1, 2].includes(snapshot.snapshot_version) ||
             !snapshot.actual_calculation ||
             !snapshot.projection
         ) {

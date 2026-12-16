@@ -3422,11 +3422,49 @@ def calculate_mauritius_no_edf_paye(
         + as_amount(previous_month_taxable)
     )
 
+    # Future projections contain recurring earnings only.
+    # Never subtract the current slip's bonus from them.
+    is_projection = (
+        getdate(calculation_date)
+        > getdate(
+            salary_slip.posting_date
+            or salary_slip.end_date
+        )
+    )
+
+    prescribed_bonus = as_amount(0)
+
+    if not is_projection:
+        for row in salary_slip.get("earnings", []):
+            if not row.is_tax_applicable:
+                continue
+
+            treatment = frappe.get_cached_value(
+                "Salary Component",
+                row.salary_component,
+                "custom_mauritius_csg_treatment",
+            )
+
+            if treatment == "Prescribed EOY Bonus":
+                prescribed_bonus += as_amount(row.amount)
+
+    if (
+        prescribed_bonus < 0
+        or prescribed_bonus > as_amount(
+            current_taxable_emoluments
+        )
+    ):
+        frappe.throw(
+            "Invalid prescribed bonus PAYE breakdown."
+        )
+
     authorisation = resolve_applicable_paye_authorisation(
         employee=salary_slip.employee,
         company=salary_slip.company,
         payment_date=calculation_date,
-        monthly_taxable=monthly_taxable,
+        monthly_taxable=(
+            monthly_taxable - prescribed_bonus
+        ),
         threshold=threshold,
         edf_present=False,
     )
@@ -3447,6 +3485,12 @@ def calculate_mauritius_no_edf_paye(
 
         frappe.throw(
             "PAYE remuneration classification mismatch."
+        )
+
+    if prescribed_bonus and director_context["is_director"]:
+        frappe.throw(
+            "Director prescribed bonus PAYE requires "
+            "manual review."
         )
 
     recognition = validate_director_fee_recognition(
@@ -3490,6 +3534,7 @@ def calculate_mauritius_no_edf_paye(
             default_rate=rules.paye_no_edf_default_rate,
             election_rate=authorisation["rate"],
             fees_only=director_context["fees_only"],
+            prescribed_bonus=prescribed_bonus,
         )
 
     except ValueError as error:
@@ -3506,6 +3551,15 @@ def calculate_mauritius_no_edf_paye(
             "threshold": float(result["threshold"]),
             "default_rate": float(rules.paye_no_edf_default_rate),
             "applied_rate": float(result["rate"]),
+            "prescribed_bonus": float(
+                result["prescribed_bonus"]
+            ),
+            "regular_taxable": float(
+                result["regular_taxable"]
+            ),
+            "prescribed_bonus_exempt_from_withholding": (
+                result["prescribed_bonus_exempt_from_withholding"]
+            ),
             "current_taxable": float(result["current_taxable"]),
             "previous_month_taxable": float(
                 result["previous_month_taxable"]

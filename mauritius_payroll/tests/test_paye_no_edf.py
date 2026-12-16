@@ -179,5 +179,68 @@ class TestNoEDFPAYE(unittest.TestCase):
         self.assertEqual(result["current_paye"], 6000)
 
 
+
+    def test_eoy_emima_exempt_employee(self):
+        result = self.calculate(
+            58100, prescribed_bonus=29050
+        )
+        self.assertEqual(result["current_paye"], 0)
+        self.assertEqual(result["regular_taxable"], 29050)
+        self.assertTrue(
+            result["prescribed_bonus_exempt_from_withholding"]
+        )
+
+    def test_eoy_exact_threshold(self):
+        result = self.calculate(
+            76924, prescribed_bonus=38462
+        )
+        self.assertEqual(result["current_paye"], 0)
+
+    def test_eoy_taxable_employee(self):
+        result = self.calculate(
+            80000, prescribed_bonus=40000
+        )
+        self.assertEqual(result["current_paye"], 12000)
+
+    def test_eoy_with_overtime_crossing_threshold(self):
+        result = self.calculate(
+            69050, prescribed_bonus=29050
+        )
+        self.assertEqual(result["current_paye"], 10357)
+
+    def test_non_prescribed_bonus_remains_taxable(self):
+        result = self.calculate(58100)
+        self.assertEqual(result["current_paye"], 8715)
+
+    def test_eoy_invalid_bonus(self):
+        with self.assertRaises(ValueError):
+            self.calculate(30000, prescribed_bonus=40000)
+
+    def test_eoy_separate_bonus_review(self):
+        with self.assertRaises(ValueError):
+            self.calculate(29050, prescribed_bonus=29050)
+
+    def test_eoy_previous_payment_review(self):
+        with self.assertRaises(ValueError):
+            self.calculate(
+                29050, previous=29050,
+                prescribed_bonus=29050
+            )
+
+    def test_eoy_election_review(self):
+        with self.assertRaises(ValueError):
+            self.calculate(
+                58100, prescribed_bonus=29050,
+                election_rate=15
+            )
+
+    def test_eoy_director_review(self):
+        with self.assertRaises(ValueError):
+            self.calculate(
+                58100, prescribed_bonus=29050,
+                fees_only=True
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
